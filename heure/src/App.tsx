@@ -11,6 +11,8 @@ import { CatsSheet } from './components/CatsSheet'
 import { DupSheet } from './components/DupSheet'
 import { BackupSheet } from './components/BackupSheet'
 import { Toast, type ToastState } from './components/Toast'
+import { SyncSheet } from './components/SyncSheet'
+import { useSync, type SyncStatus } from './lib/sync'
 import {
   DAYS, MO, catOf, dateOf, dayTot, du, fm, fresh, load, norm, ofDay, persist, plural, todayIdx, uid,
   type Block, type Category, type State,
@@ -18,9 +20,18 @@ import {
 import { applyAccent, type AccentId } from './lib/theme'
 import { buzz } from './lib/haptics'
 
-type SheetId = 'form' | 'dup' | 'cats' | 'bak'
+type SheetId = 'form' | 'dup' | 'cats' | 'bak' | 'sync'
 /** Ordre de fermeture avec Échap : la feuille du dessus d'abord. */
-const STACK: SheetId[] = ['bak', 'cats', 'dup', 'form']
+const STACK: SheetId[] = ['sync', 'bak', 'cats', 'dup', 'form']
+
+const SYNC_LABEL: Record<SyncStatus, [string, string]> = {
+  local: ['Sur cet appareil', 'var(--ok)'],
+  syncing: ['Synchronisation…', 'var(--mut)'],
+  synced: ['Synchronisé', 'var(--ok)'],
+  offline: ['Hors ligne', 'var(--mut)'],
+  badkey: ['Clé refusée', 'var(--danger)'],
+  unconfigured: ['Sur cet appareil', 'var(--mut)'],
+}
 
 /** Horloge : se met à jour à chaque changement de minute et au retour sur l'app. */
 function useNow() {
@@ -46,19 +57,22 @@ export function App() {
   const [sel, setSel] = useState(today)
 
   // Feuilles : ouvertes + « seed » pour réinitialiser leur contenu à chaque ouverture
-  const [open, setOpen] = useState<Record<SheetId, boolean>>({ form: false, dup: false, cats: false, bak: false })
-  const [seed, setSeed] = useState<Record<SheetId, number>>({ form: 0, dup: 0, cats: 0, bak: 0 })
+  const [open, setOpen] = useState<Record<SheetId, boolean>>({ form: false, dup: false, cats: false, bak: false, sync: false })
+  const [seed, setSeed] = useState<Record<SheetId, number>>({ form: 0, dup: 0, cats: 0, bak: 0, sync: 0 })
   const show = (id: SheetId) => { setSeed((s) => ({ ...s, [id]: s[id] + 1 })); setOpen((o) => ({ ...o, [id]: true })) }
   const hide = (id: SheetId) => setOpen((o) => ({ ...o, [id]: false }))
-  const closeAll = () => setOpen({ form: false, dup: false, cats: false, bak: false })
+  const closeAll = () => setOpen({ form: false, dup: false, cats: false, bak: false, sync: false })
   const anyOpen = Object.values(open).some(Boolean)
 
   const [edit, setEdit] = useState<Block | null>(null)
   const [formCat, setFormCat] = useState<string | null>(null)
   const [catsFromForm, setCatsFromForm] = useState(false)
 
-  /* ---------- persistance ---------- */
+  /* ---------- persistance + synchro ---------- */
   useEffect(() => { persist(S); applyAccent(S.acc) }, [S])
+  const sync = useSync(S, setState)
+  /** Toute modification faite par l'utilisateur passe par ici (déclenche la synchro). */
+  const change = (next: State) => { setState(next); sync.touch() }
 
   /* ---------- toast + annulation ---------- */
   const [toast, setToast] = useState<ToastState>({ msg: '', undo: null, on: false })
@@ -68,11 +82,11 @@ export function App() {
     clearTimeout(toastT.current)
     toastT.current = window.setTimeout(() => setToast((t) => ({ ...t, on: false })), undo ? 6000 : 2600)
   }, [])
-  const restorer = (prev: State) => () => setState(prev)
+  const restorer = (prev: State) => () => change(prev)
   /** Modification utilisateur : quitte le mode « exemple » et propose d'annuler. */
   const commit = (next: State, msg: string) => {
     const prev = S
-    setState({ ...next, isSample: false })
+    change({ ...next, isSample: false })
     notify(msg, restorer(prev))
   }
 
@@ -159,7 +173,7 @@ export function App() {
     try { p = JSON.parse(raw) } catch { return "Ce texte n'est pas une sauvegarde HEURE. valide." }
     if (!p || typeof p !== 'object' || !Array.isArray((p as { blocks?: unknown }).blocks)) return 'Il manque les créneaux dans ce texte.'
     const prev = S
-    setState(norm({ ...(p as object), isSample: false, acc: S.acc }, S.acc))
+    change(norm({ ...(p as object), isSample: false, acc: S.acc }, S.acc))
     closeAll()
     notify('Emploi du temps importé', restorer(prev))
     return null
@@ -172,9 +186,9 @@ export function App() {
     }).join('\n')
     try { await navigator.clipboard.writeText(txt); notify('Semaine copiée') } catch { notify('Copie impossible ici') }
   }
-  const reloadSample = () => { const prev = S; setState(fresh(S.acc)); notify('Exemple rechargé', restorer(prev)) }
-  const wipe = () => { const prev = S; setState({ ...S, blocks: [], isSample: false }); notify('Créneaux effacés', restorer(prev)) }
-  const setAccent = (a: AccentId) => { setState({ ...S, acc: a }); buzz() }
+  const reloadSample = () => { const prev = S; change(fresh(S.acc)); notify('Exemple rechargé', restorer(prev)) }
+  const wipe = () => { const prev = S; change({ ...S, blocks: [], isSample: false }); notify('Créneaux effacés', restorer(prev)) }
+  const setAccent = (a: AccentId) => { change({ ...S, acc: a }); buzz() }
 
   const d = dateOf(sel, now)
   const dayBlocks = ofDay(S, sel)
@@ -186,7 +200,9 @@ export function App() {
         <header className="hd">
           <Logo />
           <div className="r">
-            <span className="sync"><i /><span>Sur cet appareil</span></span>
+            <button className="sync tap" onClick={() => show('sync')} aria-label={`Synchronisation : ${SYNC_LABEL[sync.status][0]}`}>
+              <i style={{ background: SYNC_LABEL[sync.status][1] }} /><span>{SYNC_LABEL[sync.status][0]}</span>
+            </button>
             <button className="b a tap" onClick={() => openForm()}>Nouveau créneau</button>
           </div>
         </header>
@@ -232,6 +248,15 @@ export function App() {
         <BackupSheet
           key={seed.bak} S={S} onClose={() => hide('bak')} onImport={importData}
           onCopied={(ok) => notify(ok ? 'Sauvegarde copiée' : 'Sélectionné : copie-le à la main')}
+        />
+      </Sheet>
+
+      <Sheet open={open.sync} onClose={() => hide('sync')} labelledBy="yT" top>
+        <SyncSheet
+          key={seed.sync} connected={sync.connected} lastSync={sync.lastSync} focus={seed.sync > 0}
+          onConnect={async (k) => { const e = await sync.connect(k); if (!e) notify('Appareil synchronisé'); return e }}
+          onDisconnect={() => { sync.disconnect(); notify('Synchro désactivée sur cet appareil') }}
+          onClose={() => hide('sync')}
         />
       </Sheet>
 

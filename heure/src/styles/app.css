@@ -8,6 +8,7 @@
 .hd .r{display:flex;gap:8px;align-items:center}
 .sync{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px;white-space:nowrap}
 .sync i{width:7px;height:7px;border-radius:50%;background:#22c55e}
+button.sync{min-height:44px;min-width:44px;justify-content:center}
 @media(max-width:700px){.hd .b.a{display:none}.sync span{display:none}}
 
 /* ----- jour + pastilles ----- */

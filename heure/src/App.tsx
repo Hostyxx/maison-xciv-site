@@ -17,7 +17,7 @@ import { usePush, isIOS, isStandalone } from './lib/push'
 import { Reminders } from './components/Reminders'
 import { InstallSheet } from './components/InstallSheet'
 import {
-  DAYS, MO, catOf, dateOf, dayTot, du, fm, fresh, load, norm, ofDay, persist, plural, todayIdx, uid,
+  DAYS, MO, catOf, dayDate, dayTot, du, fm, fresh, inWeek, load, norm, ofDay, persist, plural, todayIdx, uid, weekKey,
   type Block, type Category, type State,
 } from './lib/model'
 import { applyAccent, type AccentId } from './lib/theme'
@@ -58,6 +58,10 @@ export function App() {
   const now = useNow()
   const today = todayIdx(now)
   const [sel, setSel] = useState(today)
+  // Semaine affichée : décalage en semaines par rapport à la semaine en cours
+  const [off, setOff] = useState(0)
+  const wk = weekKey(now, off)
+  const curDay = off === 0 ? today : -1
 
   // Feuilles : ouvertes + « seed » pour réinitialiser leur contenu à chaque ouverture
   const [open, setOpen] = useState<Record<SheetId, boolean>>({ form: false, dup: false, cats: false, bak: false, sync: false, install: false })
@@ -107,7 +111,16 @@ export function App() {
 
   /* ---------- navigation ---------- */
   const pick = (d: number) => { setSel(d); buzz() }
-  const swipe = (dir: 1 | -1) => { setSel((s) => (s + (dir === 1 ? 1 : 6)) % 7); buzz() }
+  /** Jour suivant / précédent, en passant à la semaine voisine après dimanche / avant lundi. */
+  const step = (dir: 1 | -1) => {
+    const n = sel + dir
+    if (n > 6) { setOff((o) => o + 1); setSel(0) }
+    else if (n < 0) { setOff((o) => o - 1); setSel(6) }
+    else setSel(n)
+  }
+  const swipe = (dir: 1 | -1) => { step(dir); buzz() }
+  const goWeek = (n: number) => { setOff((o) => o + n); buzz() }
+  const backToday = () => { setOff(0); setSel(today); buzz() }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -117,12 +130,12 @@ export function App() {
         return
       }
       if (anyOpen || (e.target as HTMLElement).matches?.('input,textarea')) return
-      if (e.key === 'ArrowRight') setSel((s) => (s + 1) % 7)
-      if (e.key === 'ArrowLeft') setSel((s) => (s + 6) % 7)
+      if (e.key === 'ArrowRight') step(1)
+      if (e.key === 'ArrowLeft') step(-1)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [open, anyOpen])
+  }, [open, anyOpen, sel]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- créneaux ---------- */
   const openForm = (b?: Block) => {
@@ -131,13 +144,15 @@ export function App() {
     show('form')
   }
   const submitBlock = (v: BlockInput) => {
-    const { days, ...rest } = v
+    const { days, repeat, ...rest } = v
+    // Répété : pas de semaine ; sinon rattaché à la semaine affichée
+    const wPart = repeat ? {} : { w: wk }
     if (edit) {
       const d = days[0]
-      commit({ ...S, blocks: S.blocks.map((x) => (x.id === edit.id ? { ...x, ...rest, d } : x)) }, 'Créneau modifié')
+      commit({ ...S, blocks: S.blocks.map((x) => { if (x.id !== edit.id) return x; const { w: _w, ...base } = x; void _w; return { ...base, ...rest, d, ...wPart } }) }, 'Créneau modifié')
       setSel(d)
     } else {
-      commit({ ...S, blocks: [...S.blocks, ...days.map((d) => ({ id: uid(), d, ...rest }))] }, days.length > 1 ? `Ajouté sur ${days.length} jours` : 'Créneau ajouté')
+      commit({ ...S, blocks: [...S.blocks, ...days.map((d) => ({ id: uid(), d, ...rest, ...wPart }))] }, days.length > 1 ? `Ajouté sur ${days.length} jours` : 'Créneau ajouté')
       if (!days.includes(sel)) setSel(Math.min(...days))
     }
     buzz()
@@ -153,10 +168,10 @@ export function App() {
   const duplicate = (targets: number[]) => {
     closeAll()
     if (!targets.length) return
-    const src = ofDay(S, sel)
+    const src = ofDay(S, wk, sel)
     const add: Block[] = []
     for (const d of targets) for (const b of src) {
-      if (!S.blocks.some((x) => x.d === d && x.s === b.s && x.e === b.e && x.t === b.t)) add.push({ ...b, id: uid(), d })
+      if (!S.blocks.some((x) => x.d === d && inWeek(x, wk) && x.s === b.s && x.e === b.e && x.t === b.t)) add.push({ ...b, id: uid(), d })
     }
     const n = add.length
     commit({ ...S, blocks: [...S.blocks, ...add] }, `${plural(n, 'créneau')} copié${n > 1 ? 's' : ''}`)
@@ -194,9 +209,11 @@ export function App() {
     return null
   }
   const copyWeek = async () => {
-    const txt = 'HEURE. Emploi du temps\n' + DAYS.map((d, i) => {
-      const l = ofDay(S, i)
-      return `\n${d}${l.length ? ' (' + du(dayTot(S, i)) + ')' : ''}\n` +
+    const a = dayDate(wk, 0), z = dayDate(wk, 6)
+    const txt = `HEURE. Semaine du ${a.getDate()} ${MO[a.getMonth()]} au ${z.getDate()} ${MO[z.getMonth()]}\n` + DAYS.map((d, i) => {
+      const l = ofDay(S, wk, i)
+      const dd = dayDate(wk, i)
+      return `\n${d} ${dd.getDate()} ${MO[dd.getMonth()]}${l.length ? ' (' + du(dayTot(S, wk, i)) + ')' : ''}\n` +
         (l.length ? l.map((b) => `  ${fm(b.s)}–${fm(b.e)}  ${b.t} · ${catOf(S, b.c).n}${b.n ? ' — ' + b.n : ''}`).join('\n') : '  Libre')
     }).join('\n')
     try { await navigator.clipboard.writeText(txt); notify('Semaine copiée') } catch { notify('Copie impossible ici') }
@@ -205,8 +222,11 @@ export function App() {
   const wipe = () => { const prev = S; change({ ...S, blocks: [], isSample: false }); notify('Créneaux effacés', restorer(prev)) }
   const setAccent = (a: AccentId) => { change({ ...S, acc: a }); buzz() }
 
-  const d = dateOf(sel, now)
-  const dayBlocks = ofDay(S, sel)
+  const d = dayDate(wk, sel)
+  const dayBlocks = ofDay(S, wk, sel)
+  const wa = dayDate(wk, 0), wz = dayDate(wk, 6)
+  const range = `${wa.getDate()} ${MO[wa.getMonth()]} – ${wz.getDate()} ${MO[wz.getMonth()]}`
+  const weekName = off === 0 ? 'Cette semaine' : off === 1 ? 'Semaine prochaine' : off === -1 ? 'Semaine dernière' : `Semaine du ${wa.getDate()} ${MO[wa.getMonth()]}`
 
   return (
     <>
@@ -225,19 +245,30 @@ export function App() {
         <section className="main">
           <div className="wk">
             <div>
-              <h1>{sel === today ? "Aujourd'hui" : DAYS[sel]}</h1>
+              <h1>{sel === curDay ? "Aujourd'hui" : DAYS[sel]}</h1>
               <p>{DAYS[sel]} {d.getDate()} {MO[d.getMonth()]}</p>
             </div>
             {dayBlocks.length > 0 && <button className="b tap" onClick={() => show('dup')}>Dupliquer</button>}
           </div>
-          <DayPills S={S} sel={sel} today={today} now={now} onPick={pick} />
-          <Hero S={S} sel={sel} today={today} now={now} />
-          <Timeline S={S} sel={sel} today={today} now={now} onEdit={openForm} onNew={() => openForm()} onSwipe={swipe} />
+          <div className="wn">
+            <button className="b tap" aria-label="Semaine précédente" onClick={() => goWeek(-1)}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="m15 6-6 6 6 6" /></svg>
+            </button>
+            <button className="wl tap" onClick={backToday} aria-label={off ? "Revenir à aujourd'hui" : weekName}>
+              <b>{weekName}</b><small>{off ? "Toucher pour revenir à aujourd'hui" : range}</small>
+            </button>
+            <button className="b tap" aria-label="Semaine suivante" onClick={() => goWeek(1)}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="m9 6 6 6-6 6" /></svg>
+            </button>
+          </div>
+          <DayPills S={S} wk={wk} sel={sel} today={curDay} onPick={pick} />
+          <Hero S={S} wk={wk} sel={sel} today={curDay} now={now} />
+          <Timeline S={S} wk={wk} sel={sel} today={curDay} now={now} onEdit={openForm} onNew={() => openForm()} onSwipe={swipe} />
           {S.isSample && <p className="note">Semaine d'exemple : touche un créneau pour le modifier, ou efface tout pour repartir de zéro.</p>}
         </section>
 
         <Side
-          S={S} sel={sel} onPick={pick} onAccent={setAccent}
+          S={S} wk={wk} sel={sel} onPick={pick} onAccent={setAccent}
           onManageCats={() => openCats(false)} onCopy={copyWeek} onBackup={() => show('bak')}
           onSample={reloadSample} onWipe={wipe}
           reminders={<Reminders push={push} onInstall={() => show('install')} onSync={() => show('sync')} onEnabled={() => notify('Rappels activés')} />}
@@ -250,7 +281,7 @@ export function App() {
 
       <Sheet open={open.form} onClose={() => hide('form')} labelledBy="shT">
         <BlockForm
-          key={seed.form} S={S} edit={edit} sel={sel} cat={formCat} setCat={setFormCat} focus={seed.form > 0}
+          key={seed.form} S={S} wk={wk} edit={edit} sel={sel} cat={formCat} setCat={setFormCat} focus={seed.form > 0}
           onSubmit={submitBlock} onDelete={deleteBlock} onCancel={closeAll} onNewCat={() => openCats(true)}
         />
       </Sheet>
@@ -258,7 +289,7 @@ export function App() {
         <DupSheet key={seed.dup} sel={sel} onCancel={closeAll} onConfirm={duplicate} />
       </Sheet>
       <Sheet open={open.cats} onClose={() => hide('cats')} labelledBy="cT" top>
-        <CatsSheet key={seed.cats} S={S} fromForm={catsFromForm} onSave={saveCat} onDelete={deleteCat} onClose={() => hide('cats')} />
+        <CatsSheet key={seed.cats} S={S} wk={wk} fromForm={catsFromForm} onSave={saveCat} onDelete={deleteCat} onClose={() => hide('cats')} />
       </Sheet>
       <Sheet open={open.bak} onClose={() => hide('bak')} labelledBy="kT" top>
         <BackupSheet

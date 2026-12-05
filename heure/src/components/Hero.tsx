@@ -1,17 +1,17 @@
 import { DAYS, catOf, dayTot, du, fm, nowMin, ofDay, plural, type State } from '../lib/model'
 
-type Props = { S: State; sel: number; today: number; now: Date }
+type Props = { S: State; wk: string; sel: number; today: number; now: Date }
 
 /** Carte accent : « En ce moment » (avec progression) / « Prochain » / bilan du jour. */
-export function Hero({ S, sel, today, now }: Props) {
-  const l = ofDay(S, sel)
+export function Hero({ S, wk, sel, today, now }: Props) {
+  const l = ofDay(S, wk, sel)
   let body
   if (sel !== today) {
     body = l.length ? (
       <>
         <div className="k">{DAYS[sel]}</div>
         <div><h2>{plural(l.length, 'créneau')}</h2><div className="sm">De {fm(l[0].s)} à {fm(Math.max(...l.map((b) => b.e)))}</div></div>
-        <div className="big">{du(dayTot(S, sel))}<small>planifiées</small></div>
+        <div className="big">{du(dayTot(S, wk, sel))}<small>planifiées</small></div>
       </>
     ) : (
       <>
@@ -48,9 +48,9 @@ export function Hero({ S, sel, today, now }: Props) {
           <div className="k">Aujourd'hui</div>
           <div>
             <h2>{l.length ? 'Journée terminée' : 'Journée libre'}</h2>
-            <div className="sm">{l.length ? `${du(dayTot(S, sel))} faites aujourd'hui.` : 'Ajoute un créneau avec le bouton +.'}</div>
+            <div className="sm">{l.length ? `${du(dayTot(S, wk, sel))} faites aujourd'hui.` : 'Ajoute un créneau avec le bouton +.'}</div>
           </div>
-          <div className="big">{du(dayTot(S, sel))}</div>
+          <div className="big">{du(dayTot(S, wk, sel))}</div>
         </>
       )
     }

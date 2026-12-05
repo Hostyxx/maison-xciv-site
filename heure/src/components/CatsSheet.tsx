@@ -5,6 +5,7 @@ import { cv } from '../lib/css'
 
 type Props = {
   S: State
+  wk: string
   /** Ouverte depuis « + Catégorie » du formulaire : directement en création, se ferme après. */
   fromForm: boolean
   onSave: (ce: Category | null, name: string, color: string) => void
@@ -18,7 +19,7 @@ function defaultColor(S: State) {
   return PAL.find((p) => !used.has(p)) || PAL[S.cats.length % PAL.length]
 }
 
-export function CatsSheet({ S, fromForm, onSave, onDelete, onClose }: Props) {
+export function CatsSheet({ S, wk, fromForm, onSave, onDelete, onClose }: Props) {
   const [pane, setPane] = useState<'list' | 'edit'>(fromForm ? 'edit' : 'list')
   const [ce, setCe] = useState<Category | null>(null)
   const [name, setName] = useState('')
@@ -55,7 +56,7 @@ export function CatsSheet({ S, fromForm, onSave, onDelete, onClose }: Props) {
         <h3 id="cT">Tes catégories</h3>
         <ul className="cl3">
           {S.cats.length ? S.cats.map((c) => {
-            const m = catTot(S, c.id)
+            const m = catTot(S, wk, c.id)
             return (
               <li key={c.id}>
                 <button type="button" className="tap" style={cv({ '--c': c.c })} onClick={() => paneEdit(c)}>

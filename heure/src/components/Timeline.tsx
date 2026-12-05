@@ -4,6 +4,7 @@ import { cv } from '../lib/css'
 
 type Props = {
   S: State
+  wk: string
   sel: number
   today: number
   now: Date
@@ -13,7 +14,7 @@ type Props = {
 }
 
 /** Timeline du jour : trous « Libre », ligne de l'heure, badges « En cours » / « Chevauche ». */
-export function Timeline({ S, sel, today, now, onEdit, onNew, onSwipe }: Props) {
+export function Timeline({ S, wk, sel, today, now, onEdit, onNew, onSwipe }: Props) {
   const tx = useRef<number | null>(null)
   const swipe = {
     onTouchStart: (e: TouchEvent) => { tx.current = e.touches[0].clientX },
@@ -25,7 +26,7 @@ export function Timeline({ S, sel, today, now, onEdit, onNew, onSwipe }: Props) 
     },
   }
 
-  const l = ofDay(S, sel)
+  const l = ofDay(S, wk, sel)
   if (!l.length) {
     return (
       <ol className="tl" {...swipe}>

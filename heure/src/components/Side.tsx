@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
-import { DAYS, SH, catTot, dayTot, du, ofDay, type State } from '../lib/model'
+import { DAYS, SH, catTot, dayTot, du, ofDay, ofWeek, type State } from '../lib/model'
 import { ACCENTS, type AccentId } from '../lib/theme'
 import { cv } from '../lib/css'
 
 type Props = {
   S: State
+  wk: string
   sel: number
   onPick: (d: number) => void
   onAccent: (a: AccentId) => void
@@ -17,10 +18,10 @@ type Props = {
 }
 
 /** Bento de la semaine : total, barres empilées par catégorie, détail, accent, actions. */
-export function Side({ S, sel, onPick, onAccent, onManageCats, onCopy, onBackup, onSample, onWipe, reminders }: Props) {
-  const all = S.blocks.reduce((a, b) => a + b.e - b.s, 0)
-  const mx = Math.max(8 * 60, ...DAYS.map((_, i) => dayTot(S, i)))
-  const per = S.cats.map((c) => ({ ...c, m: catTot(S, c.id) })).filter((c) => c.m).sort((a, b) => b.m - a.m)
+export function Side({ S, wk, sel, onPick, onAccent, onManageCats, onCopy, onBackup, onSample, onWipe, reminders }: Props) {
+  const all = ofWeek(S, wk).reduce((a, b) => a + b.e - b.s, 0)
+  const mx = Math.max(8 * 60, ...DAYS.map((_, i) => dayTot(S, wk, i)))
+  const per = S.cats.map((c) => ({ ...c, m: catTot(S, wk, c.id) })).filter((c) => c.m).sort((a, b) => b.m - a.m)
 
   return (
     <aside className="side">
@@ -29,8 +30,8 @@ export function Side({ S, sel, onPick, onAccent, onManageCats, onCopy, onBackup,
         <div className="tot">{du(all)}<small>planifiées</small></div>
         <div className="ch">
           {DAYS.map((name, i) => {
-            const t = dayTot(S, i)
-            const day = ofDay(S, i)
+            const t = dayTot(S, wk, i)
+            const day = ofDay(S, wk, i)
             let k = 0
             return (
               <button key={i} className={`cl tap${i === sel ? ' on' : ''}`} aria-label={`${name} ${du(t)}`} onClick={() => onPick(i)}>

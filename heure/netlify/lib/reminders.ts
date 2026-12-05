@@ -2,6 +2,17 @@ import { catOf, du, fm, type State } from '../../src/lib/model'
 
 const WEEK = 7 * 1440
 
+/**
+ * Semaine (lundi) du créneau dont le rappel tombe dans la semaine `mon`.
+ * Un rappel d'un créneau du lundi 00:10 avec 30 min d'avance tombe le dimanche précédent :
+ * le créneau appartient alors à la semaine suivante.
+ */
+function weekOfBlock(mon: string, reminderMin: number): string {
+  if (reminderMin >= 0 && reminderMin < WEEK) return mon
+  const [y, m, d] = mon.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + (reminderMin < 0 ? 7 : -7))).toISOString().slice(0, 10)
+}
+
 /** Jour (0 = lundi), minute du jour et date AAAA-MM-JJ à Paris pour un instant donné. */
 export function paris(t: number) {
   const parts = Object.fromEntries(
@@ -28,7 +39,12 @@ export function dueReminders(S: State, lead: number, now: number, lastRun: numbe
     const t = now - j * 60_000
     const p = paris(t)
     const w = p.dow * 1440 + p.min
+    // Lundi de la semaine (heure de Paris) de ce rappel
+    const [y, m, dd] = p.date.split('-').map(Number)
+    const mon = new Date(Date.UTC(y, m - 1, dd - p.dow)).toISOString().slice(0, 10)
     for (const b of S.blocks) {
+      // Créneau rattaché à une autre semaine : pas de rappel
+      if (b.w && b.w !== weekOfBlock(mon, b.d * 1440 + b.s - lead)) continue
       const r = (((b.d * 1440 + b.s - lead) % WEEK) + WEEK) % WEEK
       if (r !== w) continue
       const cat = catOf(S, b.c).n

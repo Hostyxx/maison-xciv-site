@@ -167,3 +167,12 @@ button.sync{min-height:44px;min-width:44px;justify-content:center}
 .steps b{width:32px;height:32px;border-radius:50%;background:var(--acc);color:var(--on);display:grid;place-items:center;font-size:14px;font-weight:600}
 }
 @layer components{.steps svg{display:inline-block}}
+
+/* ----- navigation entre semaines ----- */
+@layer components {
+.wn{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center;margin:-6px 0 -4px}
+.wn .b{padding:0;display:grid;place-items:center}
+.wn .wl{display:grid;justify-items:center;gap:0;line-height:1.25;min-height:44px;align-content:center}
+.wn .wl b{font-size:15px;font-weight:600;letter-spacing:-.02em}
+.wn .wl small{font-size:13px;color:var(--mut)}
+}

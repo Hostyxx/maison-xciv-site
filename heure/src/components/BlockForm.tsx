@@ -3,11 +3,12 @@ import { SH, catOf, du, fm, ofDay, tm, type Block, type State } from '../lib/mod
 import { buzz } from '../lib/haptics'
 import { cv } from '../lib/css'
 
-export type BlockInput = { t: string; c: string; s: number; e: number; n: string; days: number[] }
+export type BlockInput = { t: string; c: string; s: number; e: number; n: string; days: number[]; repeat: boolean }
 
 type Props = {
   S: State
   edit: Block | null
+  wk: string
   sel: number
   cat: string | null
   setCat: (id: string) => void
@@ -32,8 +33,9 @@ function recents(S: State): Recent[] {
   return [...seen.values()].sort((a, b) => b.k - a.k).slice(0, 6).filter((r) => S.cats.some((c) => c.id === r.c))
 }
 
-export function BlockForm({ S, edit, sel, cat, setCat, focus, onSubmit, onDelete, onCancel, onNewCat }: Props) {
-  const last = ofDay(S, sel).at(-1)
+export function BlockForm({ S, wk, edit, sel, cat, setCat, focus, onSubmit, onDelete, onCancel, onNewCat }: Props) {
+  const last = ofDay(S, wk, sel).at(-1)
+  const [repeat, setRepeat] = useState(edit ? !edit.w : false)
   const [t, setT] = useState(edit?.t ?? '')
   const [n, setN] = useState(edit?.n ?? '')
   const [s, setS] = useState(fm(edit ? edit.s : last ? Math.min(last.e, 23 * 60) : 9 * 60))
@@ -77,7 +79,7 @@ export function BlockForm({ S, edit, sel, cat, setCat, focus, onSubmit, onDelete
     if (!s || !e) return setErr('Indique le début et la fin.')
     const sm = tm(s), em = tm(e)
     if (em <= sm) return setErr('La fin doit être après le début.')
-    onSubmit({ t: title, c: fc, s: sm, e: em, n: n.trim(), days: [...days] })
+    onSubmit({ t: title, c: fc, s: sm, e: em, n: n.trim(), days: [...days], repeat })
   }
 
   return (
@@ -114,6 +116,13 @@ export function BlockForm({ S, edit, sel, cat, setCat, focus, onSubmit, onDelete
             {SH.map((d, i) => (
               <button key={i} type="button" className="chip" aria-pressed={days.has(i)} onClick={() => toggleDay(i)}>{d}</button>
             ))}
+          </div>
+        </div>
+        <div className="f">
+          <span>Semaine</span>
+          <div className="chips">
+            <button type="button" className="chip" aria-pressed={!repeat} onClick={() => { setRepeat(false); buzz() }}>Cette semaine seulement</button>
+            <button type="button" className="chip" aria-pressed={repeat} onClick={() => { setRepeat(true); buzz() }}>Toutes les semaines</button>
           </div>
         </div>
         <div className="two f">

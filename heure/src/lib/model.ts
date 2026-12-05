@@ -2,8 +2,11 @@ import { isAccent, type AccentId } from './theme'
 
 /* ---------- Types ---------- */
 export type Category = { id: string; n: string; c: string }
-/** d : jour 0 (lundi) → 6 (dimanche) · s/e : minutes depuis minuit */
-export type Block = { id: string; d: number; s: number; e: number; t: string; c: string; n: string }
+/**
+ * d : jour 0 (lundi) → 6 (dimanche) · s/e : minutes depuis minuit
+ * w : lundi de la semaine (AAAA-MM-JJ) ; absent = répété toutes les semaines
+ */
+export type Block = { id: string; d: number; s: number; e: number; t: string; c: string; n: string; w?: string }
 export type State = { blocks: Block[]; cats: Category[]; isSample: boolean; acc: AccentId }
 
 /* ---------- Constantes (identiques à la référence) ---------- */
@@ -63,7 +66,7 @@ export function norm(p: any, acc?: AccentId): State {
     : DEF()
   const blocks: Block[] = p.blocks
     .filter((b: any) => b && Number.isInteger(b.d) && b.d >= 0 && b.d < 7 && Number.isFinite(b.s) && Number.isFinite(b.e) && b.e > b.s && b.s >= 0 && b.e <= 24 * 60)
-    .map((b: any) => ({ id: String(b.id || uid()), d: b.d, s: Math.round(b.s), e: Math.round(b.e), t: String(b.t || 'Sans titre').slice(0, 60), c: String(b.c), n: String(b.n || '').slice(0, 140) }))
+    .map((b: any) => ({ id: String(b.id || uid()), d: b.d, s: Math.round(b.s), e: Math.round(b.e), t: String(b.t || 'Sans titre').slice(0, 60), c: String(b.c), n: String(b.n || '').slice(0, 140), ...(typeof b.w === 'string' && WK_RE.test(b.w) ? { w: b.w } : {}) }))
   for (const b of blocks) {
     if (!cats.some((c) => c.id === b.c)) cats.push({ id: b.c, n: LEGACY[b.c]?.n || 'Autre', c: LEGACY[b.c]?.c || '#64748B' })
   }
@@ -82,13 +85,30 @@ export function persist(S: State): void {
   try { localStorage.setItem(KEY, JSON.stringify(S)) } catch { /* plein / privé */ }
 }
 
-/* ---------- Sélecteurs ---------- */
-export const ofDay = (S: State, d: number) => S.blocks.filter((b) => b.d === d).sort((a, b) => a.s - b.s || a.e - b.e)
-export const dayTot = (S: State, d: number) => ofDay(S, d).reduce((a, b) => a + b.e - b.s, 0)
-export const catTot = (S: State, id: string) => S.blocks.filter((b) => b.c === id).reduce((a, b) => a + b.e - b.s, 0)
+/* ---------- Sélecteurs (pour une semaine donnée : wk = lundi AAAA-MM-JJ) ---------- */
+export const inWeek = (b: Block, wk: string) => !b.w || b.w === wk
+export const ofWeek = (S: State, wk: string) => S.blocks.filter((b) => inWeek(b, wk))
+export const ofDay = (S: State, wk: string, d: number) => S.blocks.filter((b) => b.d === d && inWeek(b, wk)).sort((a, b) => a.s - b.s || a.e - b.e)
+export const dayTot = (S: State, wk: string, d: number) => ofDay(S, wk, d).reduce((a, b) => a + b.e - b.s, 0)
+export const catTot = (S: State, wk: string, id: string) => ofWeek(S, wk).filter((b) => b.c === id).reduce((a, b) => a + b.e - b.s, 0)
 export const catOf = (S: State, id: string): Category => S.cats.find((c) => c.id === id) || { id, n: 'Autre', c: '#888888' }
 
 /* ---------- Dates ---------- */
+const WK_RE = /^\d{4}-\d{2}-\d{2}$/
+const pad = (n: number) => String(n).padStart(2, '0')
+const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+/** Lundi (AAAA-MM-JJ) de la semaine contenant `now`, décalée de `off` semaines. */
+export function weekKey(now = new Date(), off = 0) {
+  const d = new Date(now)
+  d.setHours(12, 0, 0, 0)
+  d.setDate(d.getDate() - todayIdx(now) + off * 7)
+  return ymd(d)
+}
+/** Date du jour i (0 = lundi) de la semaine wk. */
+export function dayDate(wk: string, i: number) {
+  const [y, m, dd] = wk.split('-').map(Number)
+  return new Date(y, m - 1, dd + i, 12)
+}
 export const todayIdx = (now = new Date()) => (now.getDay() + 6) % 7
 export const nowMin = (now = new Date()) => now.getHours() * 60 + now.getMinutes()
 export const dateOf = (i: number, now = new Date()) => {

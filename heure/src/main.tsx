@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client'
 import './styles/index.css'
 import './styles/app.css'
 import { App } from './App'
+import { setupPWA } from './lib/pwa'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,
 )
+setupPWA()

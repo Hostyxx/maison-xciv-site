@@ -19,12 +19,16 @@
     "noEmit": true,
     "types": [
       "vite/client",
-      "node"
+      "node",
+      "vite-plugin-pwa/client"
     ]
   },
   "include": [
     "src",
     "netlify",
     "vite.config.ts"
+  ],
+  "exclude": [
+    "src/sw.ts"
   ]
 }

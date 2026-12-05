@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="fr" data-acc="bleu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="HEURE.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>HEURE. Emploi du temps</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, très tendance, épuré — même famille que PUFF. et knock.it
+   IDEA une app iPhone de 2026 : pastilles de dates, carte « Maintenant » pleine couleur, bento de la semaine façon Temps d'écran
+   PICTURE la carte accent « Maintenant / Prochain » + la timeline du jour ; à côté les barres empilées de la semaine
+   COLOUR blanc pur / noir #0a0a0a, accent bleu électrique #2B59FF (variantes rose, orange, noir), tons de catégorie vifs en aplats teintés
+   TYPE Geist 900 pour le logo, Geist 600-700 serré pour les titres, Geist 400-500 texte
+   LAYOUT laptop : jour à gauche, bento à droite ; téléphone : logo, dates, Maintenant, timeline, bento, bouton + flottant */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0a0a);--ink:light-dark(#0a0a0a,#fafafa);--mut:light-dark(#6e6e76,#9d9da6);--line:light-dark(#ececef,#222226);--soft:light-dark(#f4f4f6,#151517);--acc:light-dark(#2B59FF,#4D74FF);--on:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-acc=rose]{--acc:light-dark(#EE2F8A,#FF5CA8)}:root[data-acc=orange]{--acc:light-dark(#FF4F12,#FF6A33)}:root[data-acc=noir]{--acc:var(--ink);--on:var(--bg)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,-apple-system,sans-serif;letter-spacing:-.01em;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tap{transition:transform .18s cubic-bezier(.3,0,.2,1)}.tap:active{transform:scale(.96)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#ld{position:fixed;inset:0;z-index:60;background:var(--bg);display:grid;place-items:center;transition:clip-path .7s cubic-bezier(.7,0,.2,1);clip-path:inset(0 0 0 0)}
+#ld.out{clip-path:inset(0 0 100% 0)}
+.lg{font-weight:900;letter-spacing:-.05em;line-height:1;display:inline-flex;align-items:baseline}
+.lg .p{color:var(--acc)}
+#ld .lg{font-size:64px;overflow:hidden;padding:4px 2px}
+#ld .lg span{display:inline-block;transform:translateY(105%);animation:up .6s cubic-bezier(.2,.8,.2,1) forwards}
+#ld .lg .p{transform:translateY(-120px);animation:drop .7s cubic-bezier(.3,1.6,.5,1) .55s forwards}
+@keyframes up{to{transform:none}}
+@keyframes drop{to{transform:none}}
+</style>
+<div id="ld" aria-hidden="true"><div class="lg"><span>H</span><span style="animation-delay:.05s">E</span><span style="animation-delay:.1s">U</span><span style="animation-delay:.15s">R</span><span style="animation-delay:.2s">E</span><span class="p">.</span></div></div>
+
+<style>
+.app{max-width:1180px;margin:auto;padding:max(18px,env(safe-area-inset-top)) max(4vw,16px) 120px;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:20px 32px;align-items:start}
+.hd{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:6px}
+.hd .lg{font-size:30px}
+.hd .r{display:flex;gap:8px;align-items:center}
+.sync{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.sync i{width:7px;height:7px;border-radius:50%;background:#22c55e}
+.b{min-height:44px;padding:0 18px;border-radius:999px;background:var(--soft);font-weight:500;font-size:15px;white-space:nowrap}
+.b.a{background:var(--acc);color:var(--on);font-weight:600}
+@media(max-width:700px){.hd .b.a{display:none}.sync span{display:none}}
+</style>
+<div class="app">
+<header class="hd"><div class="lg" aria-label="HEURE.">HEURE<span class="p">.</span></div>
+<div class="r"><span class="sync" id="sync"><i></i><span>Sur cet appareil</span></span><button class="b a tap" id="add">Nouveau créneau</button></div></header>
+
+<style>
+.main{display:grid;gap:18px}
+.wk{display:flex;justify-content:space-between;align-items:end;gap:10px}
+.wk h1{font-size:clamp(34px,5vw,48px);font-weight:700;letter-spacing:-.045em;line-height:1.02;margin:0;text-wrap:balance}
+.wk p{margin:4px 0 0;color:var(--mut);font-size:15px}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.dy{display:grid;justify-items:center;gap:2px;padding:10px 0 9px;border-radius:20px;background:var(--soft);transition:background .25s,color .25s,transform .18s}
+.dy small{font-size:13px;color:var(--mut);font-weight:500;transition:color .25s}
+.dy b{font-size:21px;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.dy .ds{display:flex;gap:3px;height:6px}
+.dy .ds i{width:5px;height:5px;border-radius:50%}
+.dy.t b{color:var(--acc)}
+.dy.on{background:var(--acc);color:var(--on)}
+.dy.on small,.dy.on b{color:var(--on)}
+.dy.on .ds i{background:var(--on)!important;opacity:.8}
+</style>
+<section class="main">
+<div class="wk"><div><h1 id="dname"></h1><p id="dsub"></p></div><button class="b tap" id="dup">Dupliquer</button></div>
+<div class="days" id="days" role="tablist" aria-label="Jours"></div>
+
+<style>
+.hero{background:var(--acc);color:var(--on);border-radius:30px;padding:22px 22px 20px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:end;position:relative;overflow:hidden;transition:background .4s}
+.hero .k{grid-column:1/-1;font-size:14px;font-weight:500;opacity:.85;display:flex;align-items:center;gap:8px}
+.hero .k i{width:8px;height:8px;border-radius:50%;background:var(--on);animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+.hero h2{margin:0;font-size:clamp(28px,4.4vw,40px);font-weight:700;letter-spacing:-.045em;line-height:1.02;text-wrap:balance}
+.hero .sm{font-size:15px;opacity:.85;margin-top:6px}
+.hero .big{font-size:clamp(34px,5vw,48px);font-weight:700;letter-spacing:-.05em;line-height:1;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hero .big small{display:block;font-size:13px;font-weight:500;letter-spacing:0;opacity:.8;margin-top:4px}
+.hero .pg{grid-column:1/-1;height:6px;border-radius:3px;background:color-mix(in srgb,var(--on) 25%,transparent);margin-top:14px;overflow:hidden}
+.hero .pg i{display:block;height:100%;border-radius:3px;background:var(--on);transition:width .8s cubic-bezier(.3,0,.2,1)}
+</style>
+<div class="hero" id="hero"></div>
+
+<style>
+.tl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.it{display:grid;grid-template-columns:58px minmax(0,1fr);gap:12px;animation:rise .4s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.tm{padding-top:14px;font-variant-numeric:tabular-nums}
+.tm b{display:block;font-size:17px;font-weight:600;letter-spacing:-.02em}
+.tm small{font-size:13px;color:var(--mut)}
+.cd{width:100%;text-align:left;border-radius:22px;padding:14px 16px;background:color-mix(in srgb,var(--c) 13%,var(--bg));transition:transform .18s,box-shadow .25s;display:grid;gap:6px}
+.cd:hover{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--c) 55%,transparent)}
+.cd.live{box-shadow:inset 0 0 0 2px var(--c)}
+.cd .t{font-weight:600;font-size:17px;letter-spacing:-.02em;line-height:1.25}
+.cd .m{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;color:var(--mut)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--ink);background:var(--bg);padding:3px 10px 3px 8px;border-radius:999px;white-space:nowrap}
+.tag i,.dot{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
+.cd .n{font-size:14px;color:var(--mut)}
+.fl{font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.fl.l{background:var(--acc);color:var(--on)}
+.fl.w{background:color-mix(in srgb,#ff3b30 15%,var(--bg));color:light-dark(#c4231a,#ff6b61)}
+.gp{grid-column:2;font-size:13px;color:var(--mut);display:flex;align-items:center;gap:10px}
+.gp::before,.gp::after{content:"";height:1px;flex:1;background:repeating-linear-gradient(90deg,var(--line) 0 6px,transparent 6px 11px)}
+.nw{grid-column:1/-1;display:grid;grid-template-columns:58px minmax(0,1fr);gap:12px;align-items:center;font-size:13px;font-weight:600;color:var(--acc);font-variant-numeric:tabular-nums}
+.nw span{text-align:right}
+.nw i{height:2px;background:var(--acc);border-radius:1px;position:relative}
+.nw i::before{content:"";position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--acc)}
+.em{border-radius:26px;background:var(--soft);padding:34px 22px;text-align:center;color:var(--mut)}
+.em b{display:block;font-size:22px;font-weight:700;letter-spacing:-.03em;color:var(--ink);margin-bottom:4px}
+.em .b{margin-top:16px}
+.note{font-size:13px;color:var(--mut);margin:2px 0 0}
+</style>
+<ol class="tl" id="list"></ol>
+<p class="note" id="sn">Semaine d'exemple : touche un créneau pour le modifier, ou efface tout pour repartir de zéro.</p>
+</section>
+
+<style>
+.side{display:grid;gap:14px;position:sticky;top:18px}
+.bx{background:var(--soft);border-radius:28px;padding:20px}
+.bx h3{margin:0;font-size:15px;font-weight:500;color:var(--mut)}
+.tot{font-size:44px;font-weight:700;letter-spacing:-.05em;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tot small{font-size:15px;font-weight:500;letter-spacing:-.01em;color:var(--mut);margin-left:6px}
+.ch{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;height:170px;margin-top:14px;align-items:end}
+.cl{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:6px;justify-items:center}
+.cl small{font-size:13px;color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.cl .st{width:100%;max-width:34px;height:100%;display:flex;flex-direction:column-reverse;gap:2px;border-radius:10px;overflow:hidden;background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.cl .st i{display:block;flex:none;transform-origin:bottom;animation:gr .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes gr{from{transform:scaleY(0)}}
+.cl.on .st{box-shadow:0 0 0 2px var(--acc)}
+.cl.on b{color:var(--acc)}
+.cl b{font-size:13px;font-weight:600}
+.ct{display:grid;gap:12px;margin-top:14px}
+.cr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 10px;align-items:center;font-size:15px}
+.cr span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cr b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cr em{grid-column:1/-1;height:6px;border-radius:3px;background:color-mix(in srgb,var(--ink) 6%,transparent);overflow:hidden;font-style:normal}
+.cr em i{display:block;height:100%;border-radius:3px;background:var(--c);transition:width .6s}
+.sw{display:flex;gap:10px;margin-top:12px}
+.sw button{width:44px;height:44px;border-radius:50%;background:var(--s);box-shadow:inset 0 0 0 3px var(--soft),0 0 0 2px transparent;transition:box-shadow .2s,transform .18s}
+.sw button[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--soft),0 0 0 2px var(--s)}
+.bh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:-6px 0 0}
+.b.sm{min-height:36px;padding:0 14px;font-size:14px;background:var(--bg)}
+.ac{display:flex;flex-wrap:wrap;gap:8px}
+.ac .b{background:var(--bg);font-size:14px;min-height:40px;padding:0 14px}
+</style>
+<aside class="side">
+<div class="bx"><h3>Ta semaine</h3><div class="tot" id="wt"></div><div class="ch" id="ch"></div></div>
+<div class="bx"><div class="bh"><h3>Par catégorie</h3><button class="b sm tap" id="mgc">Gérer</button></div><div class="ct" id="ct"></div></div>
+<div class="bx"><h3>Couleur de l'app</h3><div class="sw" id="sw"></div></div>
+<div class="ac"><button class="b tap" id="copy">Copier la semaine</button><button class="b tap" id="bak">Sauvegarde</button><button class="b tap" id="smp">Recharger l'exemple</button><button class="b tap" id="wipe">Tout effacer</button></div>
+</aside>
+</div>
+<style>
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}.side{position:static}}
+@media(max-width:400px){.it,.nw{grid-template-columns:48px minmax(0,1fr);gap:10px}.dy b{font-size:18px}.days{gap:4px}.hero{grid-template-columns:minmax(0,1fr)}.hero .big{text-align:left}}
+.fab{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));z-index:30;width:62px;height:62px;border-radius:50%;background:var(--acc);color:var(--on);display:grid;place-items:center;box-shadow:0 10px 30px -8px color-mix(in srgb,var(--acc) 70%,transparent);transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+.fab:active{transform:scale(.9) rotate(90deg)}
+@media(min-width:701px){.fab{display:none}}
+.ov{position:fixed;inset:0;z-index:40;background:color-mix(in srgb,#000 40%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}
+.ov.on{opacity:1;visibility:visible}
+.sh{width:min(500px,100%);max-height:calc(100% - 16px);overflow:auto;background:var(--bg);border-radius:30px;padding:22px;transform:translateY(24px) scale(.98);transition:transform .35s cubic-bezier(.2,.9,.2,1)}
+.ov.on .sh{transform:none}
+.sh .gr{width:38px;height:5px;border-radius:3px;background:var(--line);margin:-8px auto 14px;display:none}
+.sh h3{margin:0 0 14px;font-size:15px;font-weight:500;color:var(--mut)}
+#f-t{width:100%;border:0;border-bottom:1.5px solid var(--line);background:none;font-size:26px;font-weight:700;letter-spacing:-.04em;padding:4px 0 10px;margin-bottom:16px;outline:0;transition:border-color .2s}
+#f-t:focus{border-color:var(--acc)}
+.f{display:grid;gap:8px;margin-bottom:16px}
+.f>span,.f>label{font-size:13px;color:var(--mut);font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;background:var(--soft);font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:7px;transition:background .2s,color .2s,transform .18s}
+.chip:active{transform:scale(.94)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chip[aria-pressed=true] .dot{box-shadow:0 0 0 2px var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two input,.f textarea{width:100%;min-height:52px;border:0;border-radius:16px;background:var(--soft);padding:12px 14px;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.f textarea{font-size:16px;font-weight:400;min-height:64px;resize:vertical}
+.err{color:light-dark(#c4231a,#ff6b61);font-size:14px;min-height:20px;margin:0 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.row .del{margin-right:auto;color:light-dark(#c4231a,#ff6b61);background:color-mix(in srgb,#ff3b30 10%,var(--bg))}
+@media(max-width:600px){.ov{align-items:flex-end;padding:0}.sh{border-radius:30px 30px 0 0;max-height:94%;padding-bottom:max(22px,env(safe-area-inset-bottom))}.sh .gr{display:block}.row .b{flex:1}.row .del{flex:0 0 100%;order:3;margin:0}}
+#toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));z-index:45;transform:translate(-50%,140px);background:color-mix(in srgb,var(--ink) 88%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:var(--bg);border-radius:999px;padding:7px 7px 7px 18px;display:flex;gap:12px;align-items:center;font-size:15px;font-weight:500;transition:transform .45s cubic-bezier(.3,1.4,.5,1);max-width:calc(100% - 110px);white-space:nowrap}
+#toast.on{transform:translate(-50%,0)}
+#toast button{min-height:36px;border-radius:999px;background:var(--acc);color:var(--on);font-weight:600;padding:0 14px}
+#toast button[hidden]{display:none}
+</style>
+<button class="fab tap" id="fab" aria-label="Nouveau créneau"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+
+<div class="ov" id="ov"><div class="sh" role="dialog" aria-modal="true" aria-labelledby="shT"><div class="gr"></div>
+<h3 id="shT">Nouveau créneau</h3>
+<form id="frm" novalidate>
+<div class="f" id="rcw"><span>Raccourcis</span><div class="chips" id="rc"></div></div>
+<input id="f-t" maxlength="60" placeholder="Quoi ?" autocomplete="off" aria-label="Intitulé">
+<div class="f"><span>Catégorie</span><div class="chips" id="f-c"></div></div>
+<div class="f"><span id="f-dl">Jours</span><div class="chips" id="f-d"></div></div>
+<div class="two f"><div class="f" style="margin:0"><label for="f-s">Début</label><input id="f-s" type="time" step="300"></div><div class="f" style="margin:0"><label for="f-e">Fin</label><input id="f-e" type="time" step="300"></div></div>
+<div class="f"><label for="f-n">Note</label><textarea id="f-n" maxlength="140" placeholder="Lieu, à préparer…"></textarea></div>
+<p class="err" id="err"></p>
+<div class="row"><button type="button" class="b del tap" id="f-del">Supprimer</button><button type="button" class="b tap" id="f-x">Annuler</button><button type="submit" class="b a tap">Enregistrer</button></div>
+</form></div></div>
+
+<div class="ov" id="ov2"><div class="sh" role="dialog" aria-modal="true" aria-labelledby="dT"><div class="gr"></div>
+<h3 id="dT">Dupliquer la journée</h3>
+<div class="f"><span id="dupsub"></span><div class="chips" id="d-d"></div></div>
+<div class="row"><button type="button" class="b tap" id="d-x">Annuler</button><button type="button" class="b a tap" id="d-ok">Dupliquer</button></div>
+</div></div>
+
+<style>
+#ov3,#ov4{z-index:42}
+.cl3{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:6px}
+.cl3 button{width:100%;min-height:56px;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:0 16px;border-radius:18px;background:var(--soft);text-align:left}
+.cl3 .dot{width:12px;height:12px}
+.cl3 span{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl3 small{font-size:13px;color:var(--mut);white-space:nowrap}
+.cl3 svg{color:var(--mut)}
+#c-n{width:100%;border:0;border-bottom:1.5px solid var(--line);background:none;font-size:26px;font-weight:700;letter-spacing:-.04em;padding:4px 0 10px;margin-bottom:16px;outline:0}
+#c-n:focus{border-color:var(--acc)}
+.pal{display:flex;flex-wrap:wrap;gap:10px}
+.pal button{width:40px;height:40px;border-radius:50%;background:var(--s);box-shadow:inset 0 0 0 3px var(--bg),0 0 0 2px transparent;transition:box-shadow .2s}
+.pal button[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--bg),0 0 0 2px var(--s)}
+.cinfo{font-size:14px;color:var(--mut);margin:0 0 12px}
+#bk{width:100%;min-height:140px;border:0;border-radius:16px;background:var(--soft);padding:12px 14px;font:13px/1.45 ui-monospace,Menlo,monospace;resize:vertical;margin-bottom:12px}
+.chip.add{background:none;box-shadow:inset 0 0 0 1.5px var(--line)}
+</style>
+<div class="ov" id="ov3"><div class="sh" role="dialog" aria-modal="true" aria-labelledby="cT"><div class="gr"></div>
+<div id="cL"><h3 id="cT">Tes catégories</h3><ul class="cl3" id="cls"></ul>
+<div class="row"><button type="button" class="b tap" id="c-x">Fermer</button><button type="button" class="b a tap" id="c-new">Nouvelle catégorie</button></div></div>
+<div id="cE" hidden><h3 id="cET">Nouvelle catégorie</h3>
+<input id="c-n" maxlength="28" placeholder="Ex. VTC" autocomplete="off" aria-label="Nom de la catégorie">
+<div class="f"><span>Couleur</span><div class="pal" id="pal"></div></div>
+<p class="cinfo" id="cinfo"></p><p class="err" id="cerr"></p>
+<div class="row"><button type="button" class="b del tap" id="c-del">Supprimer</button><button type="button" class="b tap" id="c-back">Retour</button><button type="button" class="b a tap" id="c-ok">Enregistrer</button></div></div>
+</div></div>
+
+<div class="ov" id="ov4"><div class="sh" role="dialog" aria-modal="true" aria-labelledby="kT"><div class="gr"></div>
+<h3 id="kT">Sauvegarde</h3>
+<p class="cinfo">Copie ce texte pour garder ton emploi du temps, ou colles-en un et importe-le pour le récupérer sur un autre appareil.</p>
+<textarea id="bk" aria-label="Données de sauvegarde" spellcheck="false"></textarea>
+<p class="err" id="kerr"></p>
+<div class="row"><button type="button" class="b tap" id="k-x">Fermer</button><button type="button" class="b tap" id="k-cp">Copier</button><button type="button" class="b a tap" id="k-im">Importer</button></div>
+</div></div>
+
+<div id="toast" role="status"><span id="tmsg"></span><button id="tund" hidden>Annuler</button></div>
+
+<script>
+{
+const DAYS=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
+const SH=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
+const MO=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+const PAL=['#2B59FF','#FF4F12','#8A5CF6','#22C55E','#FFB020','#00B8D9','#EE2F8A','#0F9F8F','#64748B','#B45309'];
+const DEF=()=>[{id:'vtc',n:'VTC',c:'#2B59FF'},{id:'fl',n:'Foot Locker',c:'#FF4F12'},{id:'xciv',n:'MAISON XCIV',c:'#8A5CF6'},{id:'sport',n:'Sport',c:'#22C55E'},{id:'perso',n:'Perso',c:'#FFB020'}];
+const LEGACY={elk:{n:'Alternance Elkix',c:'#64748B'},cours:{n:'Cours',c:'#00B8D9'}};
+const ACC=[{id:'bleu',c:'#2B59FF',n:'Bleu'},{id:'rose',c:'#EE2F8A',n:'Rose'},{id:'orange',c:'#FF4F12',n:'Orange'},{id:'noir',c:'#0a0a0a',n:'Noir'}];
+const KEY='heure.v1';
+const tm=s=>{const[h,m]=s.split(':').map(Number);return h*60+m};
+const fm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const du=m=>{const h=Math.floor(m/60),r=m%60;return h?(r?h+' h '+String(r).padStart(2,'0'):h+' h'):r+' min'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const okC=c=>/^#[0-9a-fA-F]{6}$/.test(c)?c:'#888888';
+const uid=()=>Math.random().toString(36).slice(2,9);
+const B=(d,s,e,t,c,n='')=>({id:uid(),d,s:tm(s),e:tm(e),t,c,n});
+const sample=()=>[
+B(0,'07:00','12:00','Shift VTC','vtc','Matin, courses aéroports'),
+B(0,'18:30','20:00','Séance jambes','sport','Fitness Park'),
+B(1,'10:00','13:00','Projets clients','xciv','Relances + devis'),
+B(1,'16:00','22:00','Shift VTC','vtc','Soirée Paris centre'),
+B(2,'07:00','12:00','Shift VTC','vtc'),
+B(2,'18:30','20:00','Haut du corps','sport'),
+B(3,'14:00','18:00','Dev produit','xciv','Sprint en cours'),
+B(3,'19:00','23:30','Shift VTC','vtc','Sorties de soirée'),
+B(4,'07:00','12:00','Shift VTC','vtc'),
+B(4,'18:30','20:00','Séance athlétique','sport'),
+B(5,'10:00','19:00','Vente','fl','Val d\'Europe'),
+B(6,'10:00','18:00','Vente','fl','Val d\'Europe'),
+B(6,'19:00','21:00','Préparer la semaine','perso')];
+const fresh=acc=>({blocks:sample(),cats:DEF(),isSample:true,acc:acc||'bleu'});
+
+function norm(p,acc){
+if(!p||!Array.isArray(p.blocks))return fresh(acc);
+if(p.isSample&&!Array.isArray(p.cats))return fresh(p.acc||acc);
+let cats=Array.isArray(p.cats)?p.cats.filter(c=>c&&c.id&&c.n).map(c=>({id:String(c.id),n:String(c.n).slice(0,28),c:okC(c.c)})):DEF();
+for(const b of p.blocks)if(!cats.some(c=>c.id===b.c))cats.push({id:String(b.c),n:LEGACY[b.c]?.n||'Autre',c:LEGACY[b.c]?.c||'#64748B'});
+const blocks=p.blocks.filter(b=>b&&Number.isInteger(b.d)&&b.d>=0&&b.d<7&&Number.isFinite(b.s)&&Number.isFinite(b.e)&&b.e>b.s).map(b=>({id:String(b.id||uid()),d:b.d,s:b.s,e:b.e,t:String(b.t||'Sans titre').slice(0,60),c:String(b.c),n:String(b.n||'').slice(0,140)}));
+return{blocks,cats,isSample:!!p.isSample,acc:ACC.some(a=>a.id===p.acc)?p.acc:(acc||'bleu')};
+}
+
+let S=fresh(),edit=null,undo=null,dref=null,saveT=0;
+try{const r=localStorage.getItem(KEY);if(r)S=norm(JSON.parse(r))}catch(e){}
+const $=id=>document.getElementById(id);
+const cm=id=>S.cats.find(c=>c.id===id)||{id,n:'Autre',c:'#888888'};
+const today=()=>(new Date().getDay()+6)%7;
+let sel=today();
+const nowM=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()};
+const dateOf=i=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-today()+i);return d};
+const ofDay=d=>S.blocks.filter(b=>b.d===d).sort((a,b)=>a.s-b.s||a.e-b.e);
+const dayTot=d=>ofDay(d).reduce((a,b)=>a+b.e-b.s,0);
+const catTot=id=>S.blocks.filter(b=>b.c===id).reduce((a,b)=>a+b.e-b.s,0);
+const buzz=()=>{try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}};
+
+function renderDays(){
+const td=today();
+$('days').innerHTML=DAYS.map((_,i)=>{const cs=[...new Set(ofDay(i).map(b=>b.c))].slice(0,3);
+return`<button class="dy tap${i===sel?' on':''}${i===td?' t':''}" role="tab" aria-selected="${i===sel}" data-d="${i}" aria-label="${DAYS[i]}"><small>${SH[i]}</small><b>${dateOf(i).getDate()}</b><span class="ds">${cs.map(c=>`<i style="background:${cm(c).c}"></i>`).join('')}</span></button>`}).join('');
+}
+
+function renderHero(){
+const l=ofDay(sel),h=$('hero');
+if(sel!==today()){
+const t=dayTot(sel);
+h.innerHTML=l.length?`<div class="k">${DAYS[sel]}</div><div><h2>${l.length} créneau${l.length>1?'x':''}</h2><div class="sm">De ${fm(l[0].s)} à ${fm(Math.max(...l.map(b=>b.e)))}</div></div><div class="big">${du(t)}<small>planifiées</small></div>`:`<div class="k">${DAYS[sel]}</div><div><h2>Journée libre</h2><div class="sm">Rien de prévu pour l'instant.</div></div><div class="big">0 h</div>`;return}
+const nm=nowM(),cur=l.find(b=>nm>=b.s&&nm<b.e),nx=l.find(b=>b.s>nm);
+if(cur){const p=(nm-cur.s)/(cur.e-cur.s)*100;
+h.innerHTML=`<div class="k"><i></i>En ce moment · ${esc(cm(cur.c).n)}</div><div><h2>${esc(cur.t)}</h2><div class="sm">${fm(cur.s)} → ${fm(cur.e)}${nx?` · ensuite ${esc(nx.t)}`:''}</div></div><div class="big">${du(cur.e-nm)}<small>restantes</small></div><div class="pg"><i style="width:${p}%"></i></div>`}
+else if(nx){h.innerHTML=`<div class="k">Prochain · ${esc(cm(nx.c).n)}</div><div><h2>${esc(nx.t)}</h2><div class="sm">${fm(nx.s)} → ${fm(nx.e)}</div></div><div class="big">${du(nx.s-nm)}<small>avant le début</small></div>`}
+else h.innerHTML=`<div class="k">Aujourd'hui</div><div><h2>${l.length?'Journée terminée':'Journée libre'}</h2><div class="sm">${l.length?`${du(dayTot(sel))} faites aujourd'hui.`:'Ajoute un créneau avec le bouton +.'}</div></div><div class="big">${du(dayTot(sel))}</div>`;
+}
+
+function renderList(){
+const l=ofDay(sel),td=sel===today(),nm=nowM(),d=dateOf(sel);
+$('dname').textContent=td?'Aujourd\'hui':DAYS[sel];
+$('dsub').textContent=`${DAYS[sel]} ${d.getDate()} ${MO[d.getMonth()]}`;
+$('dup').hidden=!l.length;
+if(!l.length){$('list').innerHTML=`<li class="em"><b>Rien de prévu</b>Ton ${DAYS[sel].toLowerCase()} est vide.<br><button class="b a tap" data-new="1">Ajouter un créneau</button></li>`;return}
+let h='',end=null,nowDone=!td;
+const nowRow=()=>`<li class="nw"><span>${fm(nm)}</span><i></i></li>`;
+l.forEach((b,i)=>{
+if(!nowDone&&nm<b.s){h+=nowRow();nowDone=true}
+if(end!==null&&b.s-end>=30)h+=`<li class="it" style="animation-delay:${i*40}ms"><span></span><span class="gp">Libre · ${du(b.s-end)}</span></li>`;
+const over=end!==null&&b.s<end,live=td&&nm>=b.s&&nm<b.e,c=cm(b.c);
+h+=`<li class="it" style="animation-delay:${i*40}ms"><div class="tm"><b>${fm(b.s)}</b><small>${fm(b.e)}</small></div><button class="cd tap${live?' live':''}" style="--c:${c.c}" data-id="${esc(b.id)}"><span class="t">${esc(b.t)}</span><span class="m"><span class="tag"><i></i>${esc(c.n)}</span><span>${du(b.e-b.s)}</span>${live?'<span class="fl l">En cours</span>':''}${over?'<span class="fl w">Chevauche</span>':''}</span>${b.n?`<span class="n">${esc(b.n)}</span>`:''}</button></li>`;
+end=end===null?b.e:Math.max(end,b.e)});
+if(!nowDone&&nm>=end)h+=nowRow();
+$('list').innerHTML=h;
+}
+
+function renderSide(){
+const all=S.blocks.reduce((a,b)=>a+b.e-b.s,0);
+$('wt').innerHTML=`${du(all)}<small>planifiées</small>`;
+const mx=Math.max(8*60,...DAYS.map((_,i)=>dayTot(i)));
+$('ch').innerHTML=DAYS.map((_,i)=>{const t=dayTot(i);let k=0;
+const segs=S.cats.map(c=>{const m=ofDay(i).filter(b=>b.c===c.id).reduce((a,b)=>a+b.e-b.s,0);return m?`<i style="height:${m/mx*100}%;background:${c.c};animation-delay:${i*50+(k++)*40}ms"></i>`:''}).join('');
+return`<button class="cl tap${i===sel?' on':''}" data-d="${i}" aria-label="${DAYS[i]} ${du(t)}"><small>${t?Math.round(t/60*10)/10+'h':'·'}</small><span class="st">${segs}</span><b>${SH[i][0]}</b></button>`}).join('');
+const per=S.cats.map(c=>({...c,m:catTot(c.id)})).filter(c=>c.m).sort((a,b)=>b.m-a.m);
+$('ct').innerHTML=per.length?per.map(c=>`<div class="cr" style="--c:${c.c}"><i class="dot"></i><span>${esc(c.n)}</span><b>${du(c.m)}</b><em><i style="width:${c.m/all*100}%"></i></em></div>`).join(''):'<p class="note">Aucune heure planifiée.</p>';
+$('sw').innerHTML=ACC.map(a=>`<button style="--s:${a.c}" aria-label="${a.n}" aria-pressed="${S.acc===a.id}" data-a="${a.id}" class="tap"></button>`).join('');
+$('sn').hidden=!S.isSample;
+}
+const render=()=>{document.documentElement.dataset.acc=S.acc||'bleu';renderDays();renderHero();renderList();renderSide()};
+
+function setSync(t,ok){$('sync').innerHTML=`<i style="background:${ok?'#22c55e':'var(--mut)'}"></i><span>${t}</span>`}
+function save(){
+try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+if(dref){clearTimeout(saveT);setSync('Synchronisation…',false);saveT=setTimeout(async()=>{try{await dref.set({blocks:S.blocks,cats:S.cats,isSample:!!S.isSample,acc:S.acc,at:Date.now()});setSync('Synchronisé',true)}catch(e){setSync('Sur cet appareil',true)}},700)}
+}
+const commit=()=>{S.isSample=false;save();render()};
+
+let tT=0;
+function toast(msg,fn){$('tmsg').textContent=msg;undo=fn||null;$('tund').hidden=!fn;$('toast').classList.add('on');clearTimeout(tT);tT=setTimeout(()=>$('toast').classList.remove('on'),fn?6000:2600)}
+$('tund').onclick=()=>{if(undo){undo();undo=null}$('toast').classList.remove('on')};
+const snap=()=>JSON.parse(JSON.stringify(S));
+const restorer=prev=>()=>{S=prev;save();render()};
+
+/* ---------- formulaire créneau ---------- */
+let fc=null,fd=new Set();
+function chips(){
+if(!S.cats.some(c=>c.id===fc))fc=S.cats[0]?.id||null;
+$('f-c').innerHTML=S.cats.map(c=>`<button type="button" class="chip" style="--c:${c.c}" aria-pressed="${c.id===fc}" data-c="${esc(c.id)}"><i class="dot"></i>${esc(c.n)}</button>`).join('')+`<button type="button" class="chip add" data-nc="1">+ Catégorie</button>`;
+$('f-d').innerHTML=SH.map((d,i)=>`<button type="button" class="chip" aria-pressed="${fd.has(i)}" data-dd="${i}">${d}</button>`).join('');
+}
+let RC=[];
+function recents(){
+const seen=new Map();
+for(const b of S.blocks){const k=b.t+'|'+b.c+'|'+(b.e-b.s);seen.set(k,(seen.get(k)||0)+1)}
+RC=[...seen.entries()].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k])=>{const[t,c,m]=k.split('|');return{t,c,m:+m}}).filter(r=>S.cats.some(c=>c.id===r.c));
+$('rc').innerHTML=RC.map((r,i)=>`<button type="button" class="chip" style="--c:${cm(r.c).c}" data-r="${i}"><i class="dot"></i>${esc(r.t)} · ${du(r.m)}</button>`).join('');
+$('rcw').hidden=!!edit||!RC.length;
+}
+function openForm(b){
+edit=b||null;$('err').textContent='';
+$('shT').textContent=b?'Modifier le créneau':'Nouveau créneau';
+$('f-dl').textContent=b?'Jour':'Jours (plusieurs possibles)';
+$('f-del').hidden=!b;
+const last=ofDay(sel).at(-1);
+$('f-t').value=b?b.t:'';$('f-n').value=b?b.n:'';
+$('f-s').value=fm(b?b.s:(last?Math.min(last.e,23*60):9*60));
+$('f-e').value=fm(b?b.e:(last?Math.min(last.e+60,23*60+55):10*60));
+if(b)fc=b.c;fd=new Set([b?b.d:sel]);chips();recents();
+$('ov').classList.add('on');setTimeout(()=>$('f-t').focus(),280);
+}
+const closeAll=()=>{for(const o of['ov','ov2','ov3','ov4'])$(o).classList.remove('on')};
+$('rc').onclick=e=>{const c=e.target.closest('[data-r]');if(!c)return;const r=RC[+c.dataset.r];$('f-t').value=r.t;fc=r.c;const s=tm($('f-s').value||'09:00');$('f-e').value=fm(Math.min(s+r.m,23*60+59));chips();buzz()};
+$('f-c').onclick=e=>{if(e.target.closest('[data-nc]')){openCats(true);return}const c=e.target.closest('[data-c]');if(c){fc=c.dataset.c;chips();buzz()}};
+$('f-d').onclick=e=>{const c=e.target.closest('[data-dd]');if(!c)return;const i=+c.dataset.dd;if(edit)fd=new Set([i]);else{fd.has(i)?fd.delete(i):fd.add(i);if(!fd.size)fd.add(i)}chips();buzz()};
+$('frm').onsubmit=e=>{
+e.preventDefault();
+const t=$('f-t').value.trim(),s=$('f-s').value,en=$('f-e').value;
+if(!t)return $('err').textContent='Donne un nom au créneau.';
+if(!fc)return $('err').textContent='Crée d\'abord une catégorie avec « + Catégorie ».';
+if(!s||!en)return $('err').textContent='Indique le début et la fin.';
+const sm=tm(s),em=tm(en);
+if(em<=sm)return $('err').textContent='La fin doit être après le début.';
+const prev=snap(),n=$('f-n').value.trim();
+if(edit){Object.assign(S.blocks.find(x=>x.id===edit.id),{t,c:fc,s:sm,e:em,n,d:[...fd][0]});sel=[...fd][0];toast('Créneau modifié',restorer(prev))}
+else{[...fd].forEach(d=>S.blocks.push({id:uid(),d,s:sm,e:em,t,c:fc,n}));if(!fd.has(sel))sel=Math.min(...fd);toast(fd.size>1?`Ajouté sur ${fd.size} jours`:'Créneau ajouté',restorer(prev))}
+buzz();closeAll();commit();
+};
+$('f-del').onclick=()=>{const prev=snap();S.blocks=S.blocks.filter(x=>x.id!==edit.id);closeAll();commit();toast('Créneau supprimé',restorer(prev))};
+$('f-x').onclick=closeAll;$('d-x').onclick=closeAll;
+
+/* ---------- catégories ---------- */
+let ce=null,cc=PAL[0],fromForm=false;
+function listCats(){
+$('cls').innerHTML=S.cats.length?S.cats.map(c=>{const m=catTot(c.id);return`<li><button type="button" class="tap" data-ci="${esc(c.id)}" style="--c:${c.c}"><i class="dot"></i><span>${esc(c.n)}</span><small>${m?du(m)+' / sem.':'—'}</small><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></button></li>`}).join(''):'<li class="cinfo">Aucune catégorie pour l\'instant.</li>';
+}
+function paneList(){$('cE').hidden=true;$('cL').hidden=false;listCats()}
+function paneEdit(c){
+ce=c||null;$('cerr').textContent='';
+$('cET').textContent=c?'Modifier la catégorie':'Nouvelle catégorie';
+$('c-n').value=c?c.n:'';
+const used=new Set(S.cats.map(x=>x.c));
+cc=c?c.c:(PAL.find(p=>!used.has(p))||PAL[S.cats.length%PAL.length]);
+pal();
+const n=c?S.blocks.filter(b=>b.c===c.id).length:0;
+$('cinfo').textContent=c?(n?`${n} créneau${n>1?'x':''} dans cette catégorie. Les supprimer en même temps que la catégorie se fait d'un geste, et tu peux annuler.`:'Aucun créneau dans cette catégorie.'):'Exemples : VTC, Cours, Rendez-vous, Famille…';
+$('c-del').hidden=!c;
+$('cL').hidden=true;$('cE').hidden=false;setTimeout(()=>$('c-n').focus(),200);
+}
+const pal=()=>{$('pal').innerHTML=PAL.map(p=>`<button type="button" class="tap" style="--s:${p}" aria-label="Couleur ${p}" aria-pressed="${p===cc}" data-p="${p}"></button>`).join('')};
+function openCats(newFromForm){fromForm=!!newFromForm;$('ov3').classList.add('on');newFromForm?paneEdit():paneList()}
+$('mgc').onclick=()=>openCats(false);
+$('cls').onclick=e=>{const b=e.target.closest('[data-ci]');if(b)paneEdit(S.cats.find(c=>c.id===b.dataset.ci))};
+$('pal').onclick=e=>{const b=e.target.closest('[data-p]');if(b){cc=b.dataset.p;pal();buzz()}};
+$('c-new').onclick=()=>paneEdit();
+$('c-x').onclick=()=>$('ov3').classList.remove('on');
+$('c-back').onclick=()=>{if(fromForm)$('ov3').classList.remove('on');else paneList()};
+$('c-ok').onclick=()=>{
+const n=$('c-n').value.trim();
+if(!n)return $('cerr').textContent='Donne un nom à la catégorie.';
+if(S.cats.some(c=>c.n.toLowerCase()===n.toLowerCase()&&c!==ce))return $('cerr').textContent='Cette catégorie existe déjà.';
+const prev=snap();
+if(ce){ce.n=n;ce.c=cc;toast('Catégorie modifiée',restorer(prev))}
+else{const id='c'+uid();S.cats.push({id,n,c:cc});if(fromForm)fc=id;toast(`« ${n} » ajoutée`,restorer(prev))}
+buzz();commit();
+if(fromForm){$('ov3').classList.remove('on');chips();recents()}else paneList();
+};
+$('c-del').onclick=()=>{
+if(!ce)return;const prev=snap(),n=S.blocks.filter(b=>b.c===ce.id).length;
+S.cats=S.cats.filter(c=>c!==ce);S.blocks=S.blocks.filter(b=>b.c!==ce.id);
+commit();paneList();toast(n?`Catégorie et ${n} créneau${n>1?'x':''} supprimés`:'Catégorie supprimée',restorer(prev));
+};
+
+/* ---------- sauvegarde ---------- */
+$('bak').onclick=()=>{$('kerr').textContent='';$('bk').value=JSON.stringify({app:'HEURE.',v:1,cats:S.cats,blocks:S.blocks},null,1);$('ov4').classList.add('on')};
+$('k-x').onclick=()=>$('ov4').classList.remove('on');
+$('k-cp').onclick=async()=>{try{await navigator.clipboard.writeText($('bk').value);toast('Sauvegarde copiée')}catch(e){$('bk').select();toast('Sélectionné : copie-le à la main')}};
+$('k-im').onclick=()=>{
+let p;try{p=JSON.parse($('bk').value)}catch(e){return $('kerr').textContent='Ce texte n\'est pas une sauvegarde HEURE. valide.'}
+if(!p||!Array.isArray(p.blocks))return $('kerr').textContent='Il manque les créneaux dans ce texte.';
+const prev=snap();S=norm({...p,isSample:false},S.acc);closeAll();save();render();toast('Emploi du temps importé',restorer(prev))};
+
+/* ---------- navigation ---------- */
+for(const id of['ov','ov2','ov3','ov4']){const o=$(id);o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('on')})}
+const isOpen=()=>['ov','ov2','ov3','ov4'].some(id=>$(id).classList.contains('on'));
+document.addEventListener('keydown',e=>{
+if(e.key==='Escape'){const top=['ov4','ov3','ov2','ov'].find(id=>$(id).classList.contains('on'));if(top)$(top).classList.remove('on');return}
+if(isOpen()||e.target.matches('input,textarea'))return;
+if(e.key==='ArrowRight'){sel=(sel+1)%7;render()}if(e.key==='ArrowLeft'){sel=(sel+6)%7;render()}});
+
+$('add').onclick=()=>openForm();$('fab').onclick=()=>{buzz();openForm()};
+$('list').onclick=e=>{const c=e.target.closest('[data-id]');if(c)openForm(S.blocks.find(b=>b.id===c.dataset.id));if(e.target.closest('[data-new]'))openForm()};
+const pick=e=>{const c=e.target.closest('[data-d]');if(c){sel=+c.dataset.d;buzz();render()}};
+$('days').onclick=pick;$('ch').onclick=pick;
+$('sw').onclick=e=>{const c=e.target.closest('[data-a]');if(c){S.acc=c.dataset.a;save();render();buzz()}};
+let tx=null;
+$('list').addEventListener('touchstart',e=>{tx=e.touches[0].clientX},{passive:true});
+$('list').addEventListener('touchend',e=>{if(tx===null)return;const dx=e.changedTouches[0].clientX-tx;tx=null;if(Math.abs(dx)>70){sel=(sel+(dx<0?1:6))%7;buzz();render()}},{passive:true});
+
+let dd=new Set();
+const dchips=()=>{$('d-d').innerHTML=SH.map((d,i)=>i===sel?'':`<button type="button" class="chip" aria-pressed="${dd.has(i)}" data-dd="${i}">${d}</button>`).join('')};
+$('dup').onclick=()=>{dd=new Set();$('dupsub').textContent=`Copier les créneaux du ${DAYS[sel].toLowerCase()} vers :`;dchips();$('ov2').classList.add('on')};
+$('d-d').onclick=e=>{const c=e.target.closest('[data-dd]');if(!c)return;const i=+c.dataset.dd;dd.has(i)?dd.delete(i):dd.add(i);dchips();buzz()};
+$('d-ok').onclick=()=>{if(!dd.size)return closeAll();const prev=snap(),src=ofDay(sel);let n=0;
+dd.forEach(d=>src.forEach(b=>{if(!S.blocks.some(x=>x.d===d&&x.s===b.s&&x.e===b.e&&x.t===b.t)){S.blocks.push({...b,id:uid(),d});n++}}));
+closeAll();commit();toast(`${n} créneau${n>1?'x':''} copié${n>1?'s':''}`,restorer(prev))};
+
+$('smp').onclick=()=>{const prev=snap();S=fresh(S.acc);save();render();toast('Exemple rechargé',restorer(prev))};
+$('wipe').onclick=()=>{const prev=snap();S={blocks:[],cats:S.cats,isSample:false,acc:S.acc};save();render();toast('Créneaux effacés',restorer(prev))};
+$('copy').onclick=async()=>{
+const txt='HEURE. Emploi du temps\n'+DAYS.map((d,i)=>{const l=ofDay(i);return`\n${d}${l.length?' ('+du(dayTot(i))+')':''}\n`+(l.length?l.map(b=>`  ${fm(b.s)}–${fm(b.e)}  ${b.t} · ${cm(b.c).n}${b.n?' — '+b.n:''}`).join('\n'):'  Libre')}).join('\n');
+try{await navigator.clipboard.writeText(txt);toast('Semaine copiée')}catch(e){toast('Copie impossible ici')}};
+
+render();
+setInterval(()=>{if(sel===today()&&!isOpen()){renderHero();renderList()}},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!isOpen())render()});
+const hide=()=>$('ld').classList.add('out');
+window.addEventListener('load',()=>setTimeout(hide,1400));setTimeout(hide,2600);
+
+if('serviceWorker'in navigator&&location.protocol==='https:'&&!/claude\.ai|claudeusercontent/.test(location.hostname)){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+
+(async()=>{try{
+if(!window.claude?.use)return;
+const [d,u]=await Promise.all([claude.use('db'),claude.use('user')]);
+if(!d||!u)return;
+const id=await u.id();if(!id)return;
+dref=d.collection('data/users/'+id).doc('semaine');
+const r=await dref.get();
+const v=r&&(typeof r.data==='function'?r.data():(r.data??r));
+if(v&&Array.isArray(v.blocks)){S=norm(v,S.acc);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}render();setSync('Synchronisé',true)}
+else save();
+}catch(e){}})();
+}
+</script>
+</body>
+</html>

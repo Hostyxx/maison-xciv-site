@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { DAYS, SH, catTot, dayTot, du, ofDay, type State } from '../lib/model'
 import { ACCENTS, type AccentId } from '../lib/theme'
 import { cv } from '../lib/css'
@@ -12,10 +13,11 @@ type Props = {
   onBackup: () => void
   onSample: () => void
   onWipe: () => void
+  reminders: ReactNode
 }
 
 /** Bento de la semaine : total, barres empilées par catégorie, détail, accent, actions. */
-export function Side({ S, sel, onPick, onAccent, onManageCats, onCopy, onBackup, onSample, onWipe }: Props) {
+export function Side({ S, sel, onPick, onAccent, onManageCats, onCopy, onBackup, onSample, onWipe, reminders }: Props) {
   const all = S.blocks.reduce((a, b) => a + b.e - b.s, 0)
   const mx = Math.max(8 * 60, ...DAYS.map((_, i) => dayTot(S, i)))
   const per = S.cats.map((c) => ({ ...c, m: catTot(S, c.id) })).filter((c) => c.m).sort((a, b) => b.m - a.m)
@@ -66,6 +68,8 @@ export function Side({ S, sel, onPick, onAccent, onManageCats, onCopy, onBackup,
           ))}
         </div>
       </div>
+
+      {reminders}
 
       <div className="ac">
         <button className="b tap" onClick={onCopy}>Copier la semaine</button>

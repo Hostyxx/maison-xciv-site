@@ -17,3 +17,29 @@ precacheAndRoute(self.__WB_MANIFEST)
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), {
   denylist: [/^\/api\//, /^\/\.netlify\//],
 }))
+
+// ---------- Notifications push ----------
+type PushPayload = { title?: string; body?: string; tag?: string }
+
+self.addEventListener('push', (event) => {
+  let d: PushPayload = {}
+  try { d = event.data?.json() ?? {} } catch { d = { body: event.data?.text() } }
+  // iOS exige d'afficher une notification à chaque push reçu.
+  event.waitUntil(self.registration.showNotification(d.title || 'HEURE.', {
+    body: d.body || '',
+    tag: d.tag,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    data: { url: '/' },
+  }))
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const w = wins[0]
+    if (w) return w.focus()
+    return self.clients.openWindow('/')
+  })())
+})

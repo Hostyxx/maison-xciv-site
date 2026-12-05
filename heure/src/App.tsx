@@ -13,6 +13,9 @@ import { BackupSheet } from './components/BackupSheet'
 import { Toast, type ToastState } from './components/Toast'
 import { SyncSheet } from './components/SyncSheet'
 import { useSync, type SyncStatus } from './lib/sync'
+import { usePush, isIOS, isStandalone } from './lib/push'
+import { Reminders } from './components/Reminders'
+import { InstallSheet } from './components/InstallSheet'
 import {
   DAYS, MO, catOf, dateOf, dayTot, du, fm, fresh, load, norm, ofDay, persist, plural, todayIdx, uid,
   type Block, type Category, type State,
@@ -20,9 +23,9 @@ import {
 import { applyAccent, type AccentId } from './lib/theme'
 import { buzz } from './lib/haptics'
 
-type SheetId = 'form' | 'dup' | 'cats' | 'bak' | 'sync'
+type SheetId = 'form' | 'dup' | 'cats' | 'bak' | 'sync' | 'install'
 /** Ordre de fermeture avec Échap : la feuille du dessus d'abord. */
-const STACK: SheetId[] = ['sync', 'bak', 'cats', 'dup', 'form']
+const STACK: SheetId[] = ['install', 'sync', 'bak', 'cats', 'dup', 'form']
 
 const SYNC_LABEL: Record<SyncStatus, [string, string]> = {
   local: ['Sur cet appareil', 'var(--ok)'],
@@ -57,11 +60,11 @@ export function App() {
   const [sel, setSel] = useState(today)
 
   // Feuilles : ouvertes + « seed » pour réinitialiser leur contenu à chaque ouverture
-  const [open, setOpen] = useState<Record<SheetId, boolean>>({ form: false, dup: false, cats: false, bak: false, sync: false })
-  const [seed, setSeed] = useState<Record<SheetId, number>>({ form: 0, dup: 0, cats: 0, bak: 0, sync: 0 })
+  const [open, setOpen] = useState<Record<SheetId, boolean>>({ form: false, dup: false, cats: false, bak: false, sync: false, install: false })
+  const [seed, setSeed] = useState<Record<SheetId, number>>({ form: 0, dup: 0, cats: 0, bak: 0, sync: 0, install: 0 })
   const show = (id: SheetId) => { setSeed((s) => ({ ...s, [id]: s[id] + 1 })); setOpen((o) => ({ ...o, [id]: true })) }
   const hide = (id: SheetId) => setOpen((o) => ({ ...o, [id]: false }))
-  const closeAll = () => setOpen({ form: false, dup: false, cats: false, bak: false, sync: false })
+  const closeAll = () => setOpen({ form: false, dup: false, cats: false, bak: false, sync: false, install: false })
   const anyOpen = Object.values(open).some(Boolean)
 
   const [edit, setEdit] = useState<Block | null>(null)
@@ -73,6 +76,18 @@ export function App() {
   const sync = useSync(S, setState)
   /** Toute modification faite par l'utilisateur passe par ici (déclenche la synchro). */
   const change = (next: State) => { setState(next); sync.touch() }
+  const push = usePush(sync.connected)
+
+  // Sur iPhone dans Safari (app non installée) : on explique une fois comment l'installer.
+  useEffect(() => {
+    if (!isIOS() || isStandalone()) return
+    try { if (localStorage.getItem('heure.install')) return } catch { return }
+    const t = window.setTimeout(() => {
+      try { localStorage.setItem('heure.install', 'vu') } catch { /* */ }
+      show('install')
+    }, 3000)
+    return () => clearTimeout(t)
+  }, [])
 
   /* ---------- toast + annulation ---------- */
   const [toast, setToast] = useState<ToastState>({ msg: '', undo: null, on: false })
@@ -225,6 +240,7 @@ export function App() {
           S={S} sel={sel} onPick={pick} onAccent={setAccent}
           onManageCats={() => openCats(false)} onCopy={copyWeek} onBackup={() => show('bak')}
           onSample={reloadSample} onWipe={wipe}
+          reminders={<Reminders push={push} onInstall={() => show('install')} onSync={() => show('sync')} onEnabled={() => notify('Rappels activés')} />}
         />
       </div>
 
@@ -258,6 +274,10 @@ export function App() {
           onDisconnect={() => { sync.disconnect(); notify('Synchro désactivée sur cet appareil') }}
           onClose={() => hide('sync')}
         />
+      </Sheet>
+
+      <Sheet open={open.install} onClose={() => hide('install')} labelledBy="iT" top>
+        <InstallSheet onClose={() => hide('install')} />
       </Sheet>
 
       <Toast toast={toast} onUndo={() => { toast.undo?.(); setToast((t) => ({ ...t, undo: null, on: false })) }} />

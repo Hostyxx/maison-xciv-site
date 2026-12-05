@@ -28,6 +28,9 @@ function writeMeta(m: Meta) {
   try { localStorage.setItem(MKEY, JSON.stringify(m)) } catch { /* plein / privé */ }
 }
 
+/** Clé de synchro de cet appareil (null si non connecté). */
+export const getSyncKey = () => readMeta().key
+
 type Remote = { state: State | null; at: number }
 class HttpError extends Error { constructor(public status: number, public body?: unknown) { super('HTTP ' + status) } }
 

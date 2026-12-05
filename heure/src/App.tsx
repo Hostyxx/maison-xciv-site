@@ -1,68 +1,241 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader } from './components/Loader'
 import { Logo } from './components/Logo'
+import { DayPills } from './components/DayPills'
+import { Hero } from './components/Hero'
+import { Timeline } from './components/Timeline'
+import { Side } from './components/Side'
+import { Sheet } from './components/Sheet'
+import { BlockForm, type BlockInput } from './components/BlockForm'
+import { CatsSheet } from './components/CatsSheet'
+import { DupSheet } from './components/DupSheet'
+import { BackupSheet } from './components/BackupSheet'
+import { Toast, type ToastState } from './components/Toast'
+import {
+  DAYS, MO, catOf, dateOf, dayTot, du, fm, fresh, load, norm, ofDay, persist, plural, todayIdx, uid,
+  type Block, type Category, type State,
+} from './lib/model'
+import { applyAccent, type AccentId } from './lib/theme'
 import { buzz } from './lib/haptics'
-import { ACCENTS, applyAccent, isAccent, type AccentId } from './lib/theme'
 
-const KEY = 'heure.v1'
+type SheetId = 'form' | 'dup' | 'cats' | 'bak'
+/** Ordre de fermeture avec Échap : la feuille du dessus d'abord. */
+const STACK: SheetId[] = ['bak', 'cats', 'dup', 'form']
 
-function readAccent(): AccentId {
-  try {
-    const acc = JSON.parse(localStorage.getItem(KEY) || '{}')?.acc
-    return isAccent(acc) ? acc : 'bleu'
-  } catch {
-    return 'bleu'
-  }
+/** Horloge : se met à jour à chaque changement de minute et au retour sur l'app. */
+function useNow() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    let t = 0
+    const tick = () => {
+      setNow(new Date())
+      t = window.setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50)
+    }
+    t = window.setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50)
+    const vis = () => { if (!document.hidden) setNow(new Date()) }
+    document.addEventListener('visibilitychange', vis)
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', vis) }
+  }, [])
+  return now
 }
 
-/** Phase 1 : coquille de l'app (en-tête + couleur d'accent). Les écrans arrivent en phase 2. */
 export function App() {
-  const [acc, setAcc] = useState<AccentId>(readAccent)
+  const [S, setState] = useState<State>(load)
+  const now = useNow()
+  const today = todayIdx(now)
+  const [sel, setSel] = useState(today)
+
+  // Feuilles : ouvertes + « seed » pour réinitialiser leur contenu à chaque ouverture
+  const [open, setOpen] = useState<Record<SheetId, boolean>>({ form: false, dup: false, cats: false, bak: false })
+  const [seed, setSeed] = useState<Record<SheetId, number>>({ form: 0, dup: 0, cats: 0, bak: 0 })
+  const show = (id: SheetId) => { setSeed((s) => ({ ...s, [id]: s[id] + 1 })); setOpen((o) => ({ ...o, [id]: true })) }
+  const hide = (id: SheetId) => setOpen((o) => ({ ...o, [id]: false }))
+  const closeAll = () => setOpen({ form: false, dup: false, cats: false, bak: false })
+  const anyOpen = Object.values(open).some(Boolean)
+
+  const [edit, setEdit] = useState<Block | null>(null)
+  const [formCat, setFormCat] = useState<string | null>(null)
+  const [catsFromForm, setCatsFromForm] = useState(false)
+
+  /* ---------- persistance ---------- */
+  useEffect(() => { persist(S); applyAccent(S.acc) }, [S])
+
+  /* ---------- toast + annulation ---------- */
+  const [toast, setToast] = useState<ToastState>({ msg: '', undo: null, on: false })
+  const toastT = useRef(0)
+  const notify = useCallback((msg: string, undo: (() => void) | null = null) => {
+    setToast({ msg, undo, on: true })
+    clearTimeout(toastT.current)
+    toastT.current = window.setTimeout(() => setToast((t) => ({ ...t, on: false })), undo ? 6000 : 2600)
+  }, [])
+  const restorer = (prev: State) => () => setState(prev)
+  /** Modification utilisateur : quitte le mode « exemple » et propose d'annuler. */
+  const commit = (next: State, msg: string) => {
+    const prev = S
+    setState({ ...next, isSample: false })
+    notify(msg, restorer(prev))
+  }
+
+  /* ---------- navigation ---------- */
+  const pick = (d: number) => { setSel(d); buzz() }
+  const swipe = (dir: 1 | -1) => { setSel((s) => (s + (dir === 1 ? 1 : 6)) % 7); buzz() }
 
   useEffect(() => {
-    applyAccent(acc)
-    try {
-      const prev = JSON.parse(localStorage.getItem(KEY) || '{}') ?? {}
-      localStorage.setItem(KEY, JSON.stringify({ ...prev, acc }))
-    } catch {
-      /* stockage indisponible (navigation privée) */
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        const top = STACK.find((id) => open[id])
+        if (top) hide(top)
+        return
+      }
+      if (anyOpen || (e.target as HTMLElement).matches?.('input,textarea')) return
+      if (e.key === 'ArrowRight') setSel((s) => (s + 1) % 7)
+      if (e.key === 'ArrowLeft') setSel((s) => (s + 6) % 7)
     }
-  }, [acc])
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, anyOpen])
+
+  /* ---------- créneaux ---------- */
+  const openForm = (b?: Block) => {
+    setEdit(b ?? null)
+    if (b) setFormCat(b.c)
+    show('form')
+  }
+  const submitBlock = (v: BlockInput) => {
+    const { days, ...rest } = v
+    if (edit) {
+      const d = days[0]
+      commit({ ...S, blocks: S.blocks.map((x) => (x.id === edit.id ? { ...x, ...rest, d } : x)) }, 'Créneau modifié')
+      setSel(d)
+    } else {
+      commit({ ...S, blocks: [...S.blocks, ...days.map((d) => ({ id: uid(), d, ...rest }))] }, days.length > 1 ? `Ajouté sur ${days.length} jours` : 'Créneau ajouté')
+      if (!days.includes(sel)) setSel(Math.min(...days))
+    }
+    buzz()
+    closeAll()
+  }
+  const deleteBlock = () => {
+    if (!edit) return
+    closeAll()
+    commit({ ...S, blocks: S.blocks.filter((x) => x.id !== edit.id) }, 'Créneau supprimé')
+  }
+
+  /* ---------- dupliquer la journée ---------- */
+  const duplicate = (targets: number[]) => {
+    closeAll()
+    if (!targets.length) return
+    const src = ofDay(S, sel)
+    const add: Block[] = []
+    for (const d of targets) for (const b of src) {
+      if (!S.blocks.some((x) => x.d === d && x.s === b.s && x.e === b.e && x.t === b.t)) add.push({ ...b, id: uid(), d })
+    }
+    const n = add.length
+    commit({ ...S, blocks: [...S.blocks, ...add] }, `${plural(n, 'créneau')} copié${n > 1 ? 's' : ''}`)
+  }
+
+  /* ---------- catégories ---------- */
+  const openCats = (fromForm: boolean) => { setCatsFromForm(fromForm); show('cats') }
+  const saveCat = (ce: Category | null, n: string, c: string) => {
+    if (ce) {
+      commit({ ...S, cats: S.cats.map((x) => (x.id === ce.id ? { ...x, n, c } : x)) }, 'Catégorie modifiée')
+    } else {
+      const id = 'c' + uid()
+      commit({ ...S, cats: [...S.cats, { id, n, c }] }, `« ${n} » ajoutée`)
+      if (catsFromForm) setFormCat(id)
+    }
+    if (catsFromForm) hide('cats')
+  }
+  const deleteCat = (ce: Category) => {
+    const n = S.blocks.filter((b) => b.c === ce.id).length
+    commit(
+      { ...S, cats: S.cats.filter((c) => c.id !== ce.id), blocks: S.blocks.filter((b) => b.c !== ce.id) },
+      n ? `Catégorie et ${plural(n, 'créneau')} supprimés` : 'Catégorie supprimée',
+    )
+  }
+
+  /* ---------- sauvegarde / actions ---------- */
+  const importData = (raw: string): string | null => {
+    let p: unknown
+    try { p = JSON.parse(raw) } catch { return "Ce texte n'est pas une sauvegarde HEURE. valide." }
+    if (!p || typeof p !== 'object' || !Array.isArray((p as { blocks?: unknown }).blocks)) return 'Il manque les créneaux dans ce texte.'
+    const prev = S
+    setState(norm({ ...(p as object), isSample: false, acc: S.acc }, S.acc))
+    closeAll()
+    notify('Emploi du temps importé', restorer(prev))
+    return null
+  }
+  const copyWeek = async () => {
+    const txt = 'HEURE. Emploi du temps\n' + DAYS.map((d, i) => {
+      const l = ofDay(S, i)
+      return `\n${d}${l.length ? ' (' + du(dayTot(S, i)) + ')' : ''}\n` +
+        (l.length ? l.map((b) => `  ${fm(b.s)}–${fm(b.e)}  ${b.t} · ${catOf(S, b.c).n}${b.n ? ' — ' + b.n : ''}`).join('\n') : '  Libre')
+    }).join('\n')
+    try { await navigator.clipboard.writeText(txt); notify('Semaine copiée') } catch { notify('Copie impossible ici') }
+  }
+  const reloadSample = () => { const prev = S; setState(fresh(S.acc)); notify('Exemple rechargé', restorer(prev)) }
+  const wipe = () => { const prev = S; setState({ ...S, blocks: [], isSample: false }); notify('Créneaux effacés', restorer(prev)) }
+  const setAccent = (a: AccentId) => { setState({ ...S, acc: a }); buzz() }
+
+  const d = dateOf(sel, now)
+  const dayBlocks = ofDay(S, sel)
 
   return (
     <>
       <Loader />
-      <div className="mx-auto grid max-w-[1180px] items-start gap-x-8 gap-y-5 px-[max(4vw,16px)] pt-[max(18px,env(safe-area-inset-top))] pb-[120px] min-[861px]:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <header className="col-span-full flex items-center justify-between gap-3 pb-1.5">
-          <Logo className="text-[30px]" />
-          <div className="flex items-center gap-2">
-            <span className="flex items-center gap-1.5 whitespace-nowrap text-[13px] text-mut">
-              <i className="size-[7px] rounded-full bg-[var(--ok)]" />
-              <span className="max-[700px]:hidden">Sur cet appareil</span>
-            </span>
-            <button className="b a tap max-[700px]:hidden">Nouveau créneau</button>
+      <div className="app">
+        <header className="hd">
+          <Logo />
+          <div className="r">
+            <span className="sync"><i /><span>Sur cet appareil</span></span>
+            <button className="b a tap" onClick={() => openForm()}>Nouveau créneau</button>
           </div>
         </header>
 
-        <section className="rounded-[28px] bg-soft p-5 min-[861px]:col-start-2">
-          <h3 className="m-0 text-[15px] font-medium text-mut">Couleur de l'app</h3>
-          <div className="mt-3 flex gap-2.5">
-            {ACCENTS.map((a) => (
-              <button
-                key={a.id}
-                className="tap size-11 rounded-full transition-[box-shadow,transform] duration-200"
-                style={{
-                  background: a.c,
-                  boxShadow: `inset 0 0 0 3px var(--soft), 0 0 0 2px ${acc === a.id ? a.c : 'transparent'}`,
-                }}
-                aria-label={a.n}
-                aria-pressed={acc === a.id}
-                onClick={() => { setAcc(a.id); buzz() }}
-              />
-            ))}
+        <section className="main">
+          <div className="wk">
+            <div>
+              <h1>{sel === today ? "Aujourd'hui" : DAYS[sel]}</h1>
+              <p>{DAYS[sel]} {d.getDate()} {MO[d.getMonth()]}</p>
+            </div>
+            {dayBlocks.length > 0 && <button className="b tap" onClick={() => show('dup')}>Dupliquer</button>}
           </div>
+          <DayPills S={S} sel={sel} today={today} now={now} onPick={pick} />
+          <Hero S={S} sel={sel} today={today} now={now} />
+          <Timeline S={S} sel={sel} today={today} now={now} onEdit={openForm} onNew={() => openForm()} onSwipe={swipe} />
+          {S.isSample && <p className="note">Semaine d'exemple : touche un créneau pour le modifier, ou efface tout pour repartir de zéro.</p>}
         </section>
+
+        <Side
+          S={S} sel={sel} onPick={pick} onAccent={setAccent}
+          onManageCats={() => openCats(false)} onCopy={copyWeek} onBackup={() => show('bak')}
+          onSample={reloadSample} onWipe={wipe}
+        />
       </div>
+
+      <button className="fab tap" aria-label="Nouveau créneau" onClick={() => { buzz(); openForm() }}>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+      </button>
+
+      <Sheet open={open.form} onClose={() => hide('form')} labelledBy="shT">
+        <BlockForm
+          key={seed.form} S={S} edit={edit} sel={sel} cat={formCat} setCat={setFormCat} focus={seed.form > 0}
+          onSubmit={submitBlock} onDelete={deleteBlock} onCancel={closeAll} onNewCat={() => openCats(true)}
+        />
+      </Sheet>
+      <Sheet open={open.dup} onClose={() => hide('dup')} labelledBy="dT">
+        <DupSheet key={seed.dup} sel={sel} onCancel={closeAll} onConfirm={duplicate} />
+      </Sheet>
+      <Sheet open={open.cats} onClose={() => hide('cats')} labelledBy="cT" top>
+        <CatsSheet key={seed.cats} S={S} fromForm={catsFromForm} onSave={saveCat} onDelete={deleteCat} onClose={() => hide('cats')} />
+      </Sheet>
+      <Sheet open={open.bak} onClose={() => hide('bak')} labelledBy="kT" top>
+        <BackupSheet
+          key={seed.bak} S={S} onClose={() => hide('bak')} onImport={importData}
+          onCopied={(ok) => notify(ok ? 'Sauvegarde copiée' : 'Sélectionné : copie-le à la main')}
+        />
+      </Sheet>
+
+      <Toast toast={toast} onUndo={() => { toast.undo?.(); setToast((t) => ({ ...t, undo: null, on: false })) }} />
     </>
   )
 }
